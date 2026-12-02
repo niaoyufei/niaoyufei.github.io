@@ -46,7 +46,7 @@
     input[type="range"] { accent-color: var(--ink); width: 100%; cursor: pointer; }
     summary { list-style: none; }
     summary::-webkit-details-marker { display: none; }
-    details[open] .fold-arrow { transform: rotate(180deg); }
+    details[open] > summary .fold-arrow { transform: rotate(180deg); }
     .line-clamp-1 { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
     .line-clamp-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
     dialog { background: transparent; border: 0; padding: 0; width: 100%; max-width: min(92vw, 460px); margin: auto; color: var(--ink); }
@@ -71,13 +71,45 @@
   <div id="toast" role="status" aria-live="polite"
     class="hidden fixed top-5 left-1/2 -translate-x-1/2 z-50 w-[90vw] max-w-sm px-4 py-2.5 rounded-2xl bg-[#1C1B18] text-[#F7F6F2] text-xs text-center shadow-2xl pointer-events-none"></div>
 
+  <!-- 点踩 / 边界挑刺 / 举报合一弹窗 -->
+  <dialog id="downvote-dialog" closedby="any" aria-labelledby="dv-title">
+    <form id="downvote-form" class="bg-[#F7F6F2] border border-[#DCD8CE] rounded-3xl shadow-2xl p-5 sm:p-6 space-y-4 text-left">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <h2 id="dv-title" class="font-ed text-lg font-bold">👎 点踩 / 指出边界漏洞</h2>
+          <p class="text-xs text-[#6E6A61] mt-0.5">踩数不公开展示，仅降低该条排序；填写的具体漏洞将折叠附在卡片下方供读者参考。</p>
+        </div>
+        <button type="button" data-close-dv class="w-8 h-8 rounded-xl bg-[#EFECE6] text-lg leading-none shrink-0" aria-label="关闭">&times;</button>
+      </div>
+
+      <div class="space-y-2">
+        <span class="block text-xs font-medium text-[#44403C]">选择原因（必选）</span>
+        <div id="dv-tags" class="flex flex-wrap gap-2" role="radiogroup" aria-label="点踩原因"></div>
+      </div>
+
+      <label id="dv-reason-wrap" class="block">
+        <span class="block text-xs font-medium text-[#44403C] mb-1.5">一句话指出漏洞或适用边界 <span class="text-[#9A958C] font-normal">（选填，折叠公开）</span></span>
+        <textarea id="dv-reason" rows="2" maxlength="140" placeholder="例如：这个比方漏掉了逆向选择，只解释了静态损耗…"
+          class="w-full bg-[#FCFBF9] border border-[#D4CFC3] rounded-xl px-3.5 py-2.5 leading-relaxed focus:outline-none focus:border-[#1C1B18]"></textarea>
+      </label>
+
+      <div class="flex items-center justify-between gap-2 pt-1">
+        <button type="button" id="dv-remove-btn" class="hidden text-xs text-[#E11D48] underline">取消我的点踩</button>
+        <div class="flex items-center gap-2 ml-auto">
+          <button type="button" data-close-dv class="text-xs px-4 py-2 rounded-xl border border-[#D4CFC3] bg-[#FCFBF9]">取消</button>
+          <button type="submit" class="text-xs px-4 py-2 rounded-xl bg-[#1C1B18] text-[#F7F6F2] font-medium">确认提交</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
   <!-- 管理员：新增概念 / 问题 -->
   <dialog id="add-dialog" closedby="any" aria-labelledby="add-title">
     <form id="add-form" class="bg-[#F7F6F2] border border-[#DCD8CE] rounded-3xl shadow-2xl p-6 space-y-4 text-left">
       <div class="flex items-start justify-between gap-3">
         <div>
           <h2 id="add-title" class="font-ed text-xl font-bold">＋ 新增概念 / 问题</h2>
-          <p class="text-xs text-[#6E6A61] mt-1">AI 自动生成一句话定义、三点溯源解析、关联概念与 5 条种子比方。</p>
+          <p class="text-xs text-[#6E6A61] mt-1">AI 自动生成一句话定义、四点溯源（含解法机制）、关联概念与 5 条 0 赞起步比方。</p>
         </div>
         <button type="button" data-close-dialog class="w-8 h-8 rounded-xl bg-[#EFECE6] text-lg leading-none" aria-label="关闭">&times;</button>
       </div>
@@ -108,7 +140,7 @@
     </form>
   </dialog>
 
-  <!-- 快捷配置 DeepSeek API Key（点击 AI 简答时若未填 Key 弹出） -->
+  <!-- 快捷配置 DeepSeek API Key -->
   <dialog id="key-dialog" closedby="any" aria-labelledby="key-dialog-title">
     <form id="key-dialog-form" class="bg-[#F7F6F2] border border-[#DCD8CE] rounded-3xl shadow-2xl p-6 space-y-4 text-left">
       <div class="flex items-start justify-between gap-3">
@@ -132,7 +164,11 @@
 
   <script>
   // =====================================================================
-  //  死磕黑板 v2.1 —— 四页极简学术版（溯源抽屉 / 比方与追问分流 / 明牌赞数 / 理解度联动 / 延伸概念）
+  //  死磕黑板 v2.3
+  //  1. 溯源抽屉 4 条（出处 / 矛盾 / 解法与机制 / 误区）+ 维基/百度双外链 + 概念追问小入口
+  //  2. 所有比方 0 赞公平起步，盲投不显 AI/人身份
+  //  3. 点踩与举报合一：必选标签 + 选填漏洞理由；踩数不公开，漏洞理由折叠公开
+  //  4. 追问挂入每条具体比方的 💬 折叠区，底部专注写新比方
   // =====================================================================
   const DB_KEY = "sike_v2_db";
   const USER_KEY = "sike_v2_user";
@@ -140,7 +176,15 @@
   const DAY = 864e5;
   const RECENT_DAYS = 30;
 
-  // ------------------------- 种子数据 -------------------------
+  const DV_TAGS = [
+    { id: "flaw", label: "类比失真 / 偷换概念" },
+    { id: "shallow", label: "没讲清核心机制" },
+    { id: "confusing", label: "太绕不好懂" },
+    { id: "spam", label: "离题 / 垃圾举报" }
+  ];
+  const dvTagLabel = (id) => DV_TAGS.find((t) => t.id === id)?.label || "边界提醒";
+
+  // ------------------------- 种子数据（全员 0 赞起步） -------------------------
   const SEED_CATS = [
     { id: "philo", name: "哲学", desc: "身份、知识与“到底是什么”" },
     { id: "psych", name: "心理学", desc: "大脑的盲区与偏见" },
@@ -148,273 +192,296 @@
     { id: "soc", name: "社会学", desc: "人群、规则与博弈" }
   ];
 
-  // ans: [内容, 是否AI, 模拟赞数, 作者]
+  // ans: [比方正文, 是否AI, 作者代号(不公开在卡片上), 初始折叠挑刺数组(可选), 初始追问数组(可选)]
   const SEED_ITEMS = [
     {
-      id: "theseus", cat: "philo", name: "忒修斯之船",
+      id: "theseus", cat: "philo", name: "忒修斯之船", wiki: "忒修斯之船",
       def: "零件一块块全换掉之后，它还是原来那条船吗？",
       origin: {
         source: "普鲁塔克记载雅典人不断替换朽木修船；霍布斯追问：若用换下的旧木板另拼一艘，哪艘才是真船？",
-        conflict: "物质实体（零件集合）与形式结构、时空连续性之间的同一性冲突。",
-        pitfall: "常被泛化为“事物变了就不是原来那个”，实则追问的是判别“同一”的标准本身。"
+        conflict: "物质材料集合的同一性，与形式结构、功能及历史时空连续性之间的冲突。",
+        mechanism: "现代主流解构方案：① 四维主义（把船看作横跨时间的“时空蠕虫”，不同阶段只是它的时间切片）；② 语境区分（文物看原始材质，组织与生命体看结构功能连续性），放弃单一绝对标准。",
+        pitfall: "常被泛化为“东西变了就不是原来那个”，实则它拷问的是人类定义“同一个东西”的判据本身。"
       },
       related: ["brain_vat", "personal_id", "occam"],
       followups: [
-        { id: "fq-theseus-1", text: "如果把换下来的旧木板全部收好再拼成一艘船，法律上哪一艘才有原始所有权？", author: "@法学旁听生", aiReply: "物权法通常优先看“连续占有的功能整体”（修补属于添附，原船所有权延续）；旧木板脱离船体时已退化为散件材料，重拼属于新造物，不自动继承原船身份。", replies: [
-          { id: "fr-theseus-1", text: "古董车修复领域也是看车架号和传承记录，哪怕发动机换过也算原车。", author: "@修车老周" }
-        ]},
-        { id: "fq-theseus-2", text: "如果零件是一瞬间同时全换掉，和分三十年慢慢换掉，结论会不一样吗？", author: "@时间切片控", aiReply: "", replies: [] }
+        { id: "fq-theseus-c1", text: "如果零件是一瞬间同时全换掉，和分三十年慢慢换掉，哲学上的结论会不一样吗？", author: "@时间切片控", aiReply: "会。渐进替换保留了因果与功能连续性，多数结构论者仍承认为同一艘船；瞬间全换切断了中间过渡态，通常被视为销毁原物并新建复制品。", replies: [] }
       ],
       ans: [
-        ["人体细胞几年就换掉一大半，所以我跟前任说“我已经不是以前那个人了”，她回“那你把以前借我的钱还我”。", false, 31, "@不想还钱的老李"],
-        ["楼下那家开了二十年的老面馆，老板换了两任，厨子换了三个，招牌都重新喷过漆，街坊还是说“去老王家吃面”——早就没人姓王了。", true, 26],
-        ["手机坏了拿去修，换了屏、换了电池、换了主板，店员说就外壳还是原装的。我盯着它看了半天，不知道里面那堆聊天记录还算不算“我的手机”。", true, 18],
-        ["乐队成立十五年，原始成员一个不剩，海报上还印着同一个名字。", true, 12],
-        ["我奶奶的毛衣，袖口补过、领子拆了重织、前襟换了线，她说这还是爷爷送的那件。我觉得她说得对，船是不是原来那条，看的是谁在乎它。", false, 9, "@织毛衣的孙女"]
+        [
+          "人体细胞几年就换掉一大半，所以我跟前任说“我已经不是以前那个人了”，她回“那你把以前借我的钱还我”。",
+          false, "@不想还钱的老李",
+          [{ id: "cr-seed-1", tag: "flaw", reason: "中枢神经元和心肌细胞终生几乎不分裂替换，所以生物学上大脑硬件并没有全换过。", seedNote: true }],
+          [{ id: "fq-th-a1", text: "如果未来脑机接口把神经元也逐个替换成硅芯片，这笔债法律上还用还吗？", author: "@法学旁听生", aiReply: "只要意识记忆链条与社会法律人格连续未中断，债权债务关系依然延续，载体材质不影响民事主体同一性。", replies: [] }]
+        ],
+        ["楼下那家开了二十年的老面馆，老板换了两任，厨子换了三个，招牌都重新喷过漆，街坊还是说“去老王家吃面”——早就没人姓王了。", true, "AI"],
+        ["手机坏了拿去修，换了屏、换了电池、换了主板，店员说就外壳还是原装的。我盯着它看了半天，不知道里面那堆聊天记录还算不算“我的手机”。", true, "AI"],
+        ["乐队成立十五年，原始成员一个不剩，海报上还印着同一个名字。", true, "AI"],
+        ["我奶奶的毛衣，袖口补过、领子拆了重织、前襟换了线，她说这还是爷爷送的那件。我觉得她说得对，船是不是原来那条，看的是谁在乎它。", false, "@织毛衣的孙女"]
       ]
     },
     {
-      id: "brain_vat", cat: "philo", name: "缸中之脑",
+      id: "brain_vat", cat: "philo", name: "缸中之脑", wiki: "缸中之脑",
       def: "如果大脑泡在营养液里被电脑喂养全部感官信号，你怎么证明眼前的世界是真的？",
       origin: {
         source: "希拉里·普特南1981年提出，系笛卡尔“邪恶魔鬼”怀疑论的现代神经科学变体。",
-        conflict: "主观感官经验的绝对逼真性与外部客观实在无法脱离感官独立核验之间的鸿沟。",
-        pitfall: "它并非宣称“世界真的是模拟程序”，而是用来测试知识论边界与语义外在论。"
+        conflict: "主观感官经验的绝对逼真性，与外部客观实在无法脱离感官独立核验之间的鸿沟。",
+        mechanism: "普特南“语义外在论”破局：词语指称依赖真实因果接触。真若生来是缸中之脑，你说的“缸”只指代电子模拟图像而非物理真缸，因此“我是缸中之脑”这句话一旦为真即自相矛盾。",
+        pitfall: "它并非宣称“世界真的是虚拟程序”，而是测试怀疑论极限与语言指称条件的思想工具。"
       },
       related: ["theseus", "personal_id", "observer"],
-      followups: [
-        { id: "fq-biv-1", text: "普特南自己是怎么反驳“我是缸中之脑”这句话的？", author: "@分析哲学学徒", aiReply: "", replies: [] }
-      ],
+      followups: [],
       ans: [
-        ["打VR游戏戴久了，摘下头显那一秒还会下意识躲桌角。要是有人从你出生第一秒就给你戴上了摘不掉的头显，你连“头显”这个词都没法指认真正的头显。", true, 24],
-        ["全麻手术醒来前做了一个无比真实的梦，梦里我还掐了自己一下觉得疼，醒来才发现“觉得疼”本身也是大脑自己伪造的。", false, 29, "@全麻刚醒的人"],
-        ["导航软件如果把GPS信号和街景全换成伪造数据包，车机屏幕上看自己一直在高速上狂奔，其实车一直架在修理厂举升机上空转。", true, 17],
-        ["猫追激光笔红点追了一晚上，对它的视觉神经来说猎物百分百存在，它永远没法知道墙角坐着个捏激光笔的人。", false, 15, "@养猫第四年"]
+        ["打VR游戏戴久了，摘下头显那一秒还会下意识躲桌角。要是有人从你出生第一秒就给你戴上了摘不掉的头显，你连“头显”这个词都没法指认真正的头显。", true, "AI"],
+        ["全麻手术醒来前做了一个无比真实的梦，梦里我还掐了自己一下觉得疼，醒来才发现“觉得疼”本身也是大脑自己伪造的。", false, "@全麻刚醒的人"],
+        ["导航软件如果把GPS信号和街景全换成伪造数据包，车机屏幕上看自己一直在高速上狂奔，其实车一直架在修理厂举升机上空转。", true, "AI"],
+        ["猫追激光笔红点追了一晚上，对它的视觉神经来说猎物百分百存在，它永远没法知道墙角坐着个捏激光笔的人。", false, "@养猫第四年"]
       ]
     },
     {
-      id: "personal_id", cat: "philo", name: "个人同一性",
+      id: "personal_id", cat: "philo", name: "个人同一性", wiki: "个人同一性",
       def: "从小到大身体和想法全变了，凭什么说十年前闯祸的那个小孩就是今天的“你”？",
       origin: {
         source: "洛克以“记忆与意识连续性”奠基，帕菲特用“心灵传送机”思想实验进一步拆解自我。",
         conflict: "生物躯体的物理延续，与心理记忆链条断裂、失忆或复制之间的归属难题。",
-        pitfall: "常把“性格变了”（定性相似）与“在法律道德上是不是同一个人”（数值同一）混为一谈。"
+        mechanism: "三条主要判定路径：① 生物躯体主义（看同一个活体大脑与生命体延续）；② 心理连续性（看重叠的记忆与性格链条，如麻绳纤维交叠）；③ 帕菲特还原论（承认没有永恒不变的“自我内核”，重要的是心理关联度）。",
+        pitfall: "常把“性格像不像从前”（定性相似）与“法律道德上是不是同一个人”（数值同一）混为一谈。"
       },
       related: ["theseus", "brain_vat"],
-      followups: [
-        { id: "fq-pid-1", text: "如果星际传送机把地球上的你扫描销毁，在火星1:1重建全部记忆，火星那个算你活着还是你死了？", author: "@传送门恐惧症", aiReply: "", replies: [] }
-      ],
+      followups: [],
       ans: [
-        ["翻出十年前写的QQ空间说说，脚趾抠出三室一厅，完全理解不了那人脑子里装的啥——但支付宝花呗账单提醒我，法律上我俩确实是同一个人。", false, 33, "@黑历史考古学家"],
-        ["绳子由几千根一寸长的麻纤维拧成，没有哪一根纤维从头贯到尾，但整根绳子从这头到那头从来没断过。", true, 23],
-        ["游戏账号从1级练到满级，装备全换过、技能洗了三次点、连ID都改过，但只要UID和登录记录不断，封号还是封这一个。", true, 15],
-        ["外公患阿尔茨海默病后不记得任何人了，按洛克的记忆标准他好像不在了，但握住他手那一刻我们全家都知道他还在。", false, 21, "@陪护家属"]
+        ["翻出十年前写的QQ空间说说，脚趾抠出三室一厅，完全理解不了那人脑子里装的啥——但支付宝花呗账单提醒我，法律上我俩确实是同一个人。", false, "@黑历史考古学家"],
+        ["绳子由几千根一寸长的麻纤维拧成，没有哪一根纤维从头贯到尾，但整根绳子从这头到那头从来没断过。", true, "AI"],
+        ["游戏账号从1级练到满级，装备全换过、技能洗了三次点、连ID都改过，但只要UID和登录记录不断，封号还是封这一个。", true, "AI"],
+        ["外公患阿尔茨海默病后不记得任何人了，按洛克的记忆标准他好像不在了，但握住他手那一刻我们全家都知道他还在。", false, "@陪护家属"]
       ]
     },
     {
-      id: "occam", cat: "philo", name: "奥卡姆剃刀",
+      id: "occam", cat: "philo", name: "奥卡姆剃刀", wiki: "奥卡姆剃刀",
       def: "两种解释都说得通时，先信那个需要假设最少的。",
       origin: {
         source: "14世纪逻辑学家奥卡姆的威廉提出“如无必要，勿增实体”，后成为现代科学方法论基石。",
         conflict: "解释模型的简洁性（更少特设假设）与过早剪除复杂真相之间的张力。",
-        pitfall: "它只是解释力同等时的优先选择准则，绝非证明“越简单的说法就一定越真”。"
+        mechanism: "实操上结合贝叶斯先验与可证伪性运作：每多引入一个无法独立观测的附加假设，联合成立的先验概率就成倍下降，因此优先检验高可证伪性的精简模型，直到反例迫使模型扩容。",
+        pitfall: "它只是“解释力相等时”的选模准则，绝非证明“越简单的说法在客观上就一定越真”。"
       },
       related: ["brain_vat", "survivor"],
-      followups: [
-        { id: "fq-occam-1", text: "阴谋论为什么总是违反奥卡姆剃刀却特别让人上头？", author: "@少看评论区", aiReply: "", replies: [] }
-      ],
+      followups: [],
       ans: [
-        ["我妈觉得我不回消息是谈恋爱了、被骗了、心情不好，其实我就是手机静音在打游戏。", false, 27, "@静音模式常驻"],
-        ["电脑开不了机，先别急着重装系统，看看插头插没插。", true, 22],
-        ["带教老师第一天就跟我说：听到马蹄声，先想马，别想斑马。", false, 19, "@规培医生小周"],
-        ["半夜厨房有动静，第一反应是进贼，第二反应是闹鬼。走过去一看，猫把锅盖碰掉了。能用猫解释的事，别请鬼出场。", true, 14],
-        ["同事连续三天迟到，群里有人猜他偷偷面试，有人猜他家里出事。其实是地铁换乘站在施工。", true, 9]
+        ["我妈觉得我不回消息是谈恋爱了、被骗了、心情不好，其实我就是手机静音在打游戏。", false, "@静音模式常驻"],
+        ["电脑开不了机，先别急着重装系统，看看插头插没插。", true, "AI"],
+        ["带教老师第一天就跟我说：听到马蹄声，先想马，别想斑马。", false, "@规培医生小周"],
+        ["半夜厨房有动静，第一反应是进贼，第二反应是闹鬼。走过去一看，猫把锅盖碰掉了。能用猫解释的事，别请鬼出场。", true, "AI"],
+        ["同事连续三天迟到，群里有人猜他偷偷面试，有人猜他家里出事。其实是地铁换乘站在施工。", true, "AI"]
       ]
     },
     {
-      id: "survivor", cat: "psych", name: "幸存者偏差",
+      id: "survivor", cat: "psych", name: "幸存者偏差", wiki: "幸存者偏差",
       def: "死人不会说话，你听到的全是刚好没被雷劈中的人在传授避雷秘籍。",
       origin: {
         source: "二战统计学家亚伯拉罕·沃尔德分析返航轰炸机弹孔分布时确立的经典抽样谬误。",
         conflict: "可见幸存样本的显著特征，与被淘汰沉默样本的真实全局概率分布之间的割裂。",
-        pitfall: "并非“成功者经验毫无价值”，而是缺乏失败对照组时无法把幸存特征当成充分条件。"
+        mechanism: "纠偏方法：强制补齐分母与2×2四格对照表——不仅看“具备特征X且成功的人”，必须同时追查“具备特征X却失败的人”与“不具备X也成功的人”，用全量基数重算条件概率。",
+        pitfall: "并非“成功者经验毫无价值”，而是缺乏失败对照组时不能把幸存特征当成致胜原因。"
       },
       related: ["murphy", "goodhart", "occam"],
-      followups: [
-        { id: "fq-surv-1", text: "日常生活中怎么快速给自己的判断找回“死掉的样本”？", author: "@反鸡汤练习生", aiReply: "", replies: [] }
-      ],
+      followups: [],
       ans: [
-        ["过年饭桌上二舅最爱拿某首富初中辍学身家百亿来教育小孩“读书没用”。但他从来不去采访那十万个同样辍学、现在连泡面都吃不起的同龄人——失败的人根本没机会上电视。", false, 38, "@小镇做题家小陈"],
-        ["评论区天天有人感叹：“现在的房子全是豆腐渣，你看古代的木塔石桥几百年都不倒！”废话，古代那 99.9% 不结实的房子早塌成泥了，熬到今天的本来就是万里挑一。", false, 24, "@土木老狗老赵"],
-        ["二战时军方看到飞回来的轰炸机机翼满是弹孔、引擎完好，差点决定只给机翼加钢板——直到统计学家指出，引擎中弹的飞机早就掉进海里了。", true, 20],
-        ["书架上摆满《我靠梭哈翻身》，梭哈输光的人没法来签售。", true, 11],
-        ["在养老院采访百岁老人，有人说天天抽烟喝酒，你就以为烟酒能长寿，可你没法去墓地采访那些六十岁就走了的人。", true, 6]
+        ["过年饭桌上二舅最爱拿某首富初中辍学身家百亿来教育小孩“读书没用”。但他从来不去采访那十万个同样辍学、现在连泡面都吃不起的同龄人——失败的人根本没机会上电视。", false, "@小镇做题家小陈"],
+        ["评论区天天有人感叹：“现在的房子全是豆腐渣，你看古代的木塔石桥几百年都不倒！”废话，古代那 99.9% 不结实的房子早塌成泥了，熬到今天的本来就是万里挑一。", false, "@土木老狗老赵"],
+        ["二战时军方看到飞回来的轰炸机机翼满是弹孔、引擎完好，差点决定只给机翼加钢板——直到统计学家指出，引擎中弹的飞机早就掉进海里了。", true, "AI"],
+        ["书架上摆满《我靠梭哈翻身》，梭哈输光的人没法来签售。", true, "AI"],
+        ["在养老院采访百岁老人，有人说天天抽烟喝酒，你就以为烟酒能长寿，可你没法去墓地采访那些六十岁就走了的人。", true, "AI"]
       ]
     },
     {
-      id: "sunk", cat: "psych", name: "沉没成本",
+      id: "sunk", cat: "psych", name: "沉没成本", wiki: "沉没成本",
       def: "为了心疼已经泼出去的水，硬逼自己把剩下的半瓶毒药也喝光。",
       origin: {
         source: "新古典经济学与行为经济学核心概念，理查德·塞勒揭示人类普遍受困于“沉没成本谬误”。",
         conflict: "理性决策只看未来边际收益，与人类厌恶承认既有损失的心理账户防卫之间的冲突。",
-        pitfall: "过往投入沉淀下的可复用技能或残值不属于沉没成本，彻底不可回收的部分才算。"
+        mechanism: "清零反问法：假设今天你是第一次接手这件事、此前投入为0，按当前剩余成本和未来预期收益你还会买单吗？若答案是“不会”，立刻止损离场。",
+        pitfall: "过往投入沉淀下的可复用经验或可变现残值不属于沉没成本，彻底不可收回的部分才算。"
       },
       related: ["nash", "survivor"],
       followups: [],
       ans: [
-        ["考研第三年，家里都说再坚持一年，前两年不能白费。后来我去工作了才明白，“白费”的不是那两年，是我本来打算继续搭进去的第三、第四年。", false, 34, "@三战后上岸职场"],
-        ["自助餐吃到第七盘已经撑到嗓子眼，一想到 298 还没回本，又塞了两块三文鱼，出门直接去挂急诊。", true, 21],
-        ["花 68 块买了张烂片的票，开场 20 分钟就如坐针毡，但想着走了 68 块就白花了，硬是坐满两小时——钱没回来，还搭进去一个周末晚上。", true, 16],
-        ["公交等了四十分钟还没来，打车十分钟就到家，却觉得现在打车前面四十分钟就白等了。", true, 9]
+        ["考研第三年，家里都说再坚持一年，前两年不能白费。后来我去工作了才明白，“白费”的不是那两年，是我本来打算继续搭进去的第三、第四年。", false, "@三战后上岸职场"],
+        ["自助餐吃到第七盘已经撑到嗓子眼，一想到 298 还没回本，又塞了两块三文鱼，出门直接去挂急诊。", true, "AI"],
+        ["花 68 块买了张烂片的票，开场 20 分钟就如坐针毡，但想着走了 68 块就白花了，硬是坐满两小时——钱没回来，还搭进去一个周末晚上。", true, "AI"],
+        ["公交等了四十分钟还没来，打车十分钟就到家，却觉得现在打车前面四十分钟就白等了。", true, "AI"]
       ]
     },
     {
-      id: "murphy", cat: "psych", name: "墨菲定律",
+      id: "murphy", cat: "psych", name: "墨菲定律", wiki: "墨菲定律",
       def: "只要一件事存在变糟的可能，不管概率多小，拉长时间它必炸无疑。",
       origin: {
         source: "1949年美国空军工程师爱德华·墨菲在火箭减速滑车传感器接反事故后提出的工程防呆格言。",
-        conflict: "单次极低故障率，与长周期多环节系统中必然触发长尾风险之间的统计规律。",
-        pitfall: "常被误当作“越怕什么越来什么”的玄学定律，实则是大数累积与消极记忆偏差。"
+        conflict: "单次极低失误率，与长周期多环节系统中必然触发长尾故障之间的概率宿命（1 - (1-p)ⁿ → 1）。",
+        mechanism: "工程防御解法：放弃要求“人绝对不犯错”，改用物理防呆设计（Poka-yoke，如不对称插头根本插不反）、多重异构冗余备份与熔断降级机制。",
+        pitfall: "常被误当作“越怕什么越来什么”的玄学诅咒，实则是重复试验累积概率与消极记忆偏差。"
       },
       related: ["survivor", "shannon"],
       followups: [],
       ans: [
-        ["每次洗完车第二天必下雨。不是老天针对你，是你总挑灰最厚、闷热低气压那天去洗，正好撞上冷空气。", false, 27, "@露天停车位怨种"],
-        ["上线前觉得“这个极端输入用户不可能点到”而省掉的那行判空，演示时老板第一下就点上去了。", true, 20],
-        ["超市五条队，你千挑万选排进最短的那条，前面的大爷一定会掏出十张过期优惠券。", true, 17],
-        ["早上赶高铁，手里端着刚涂好花生酱的吐司，心里默念千万别掉——掉了，酱那面朝下。", false, 15, "@早八赶车人"],
-        ["耳机线塞进兜里，顺溜的排法只有一种，打结的排法有一万种，走两步掏出来必然是死疙瘩。", true, 12]
+        ["每次洗完车第二天必下雨。不是老天针对你，是你总挑灰最厚、闷热低气压那天去洗，正好撞上冷空气。", false, "@露天停车位怨种"],
+        ["上线前觉得“这个极端输入用户不可能点到”而省掉的那行判空，演示时老板第一下就点上去了。", true, "AI"],
+        ["超市五条队，你千挑万选排进最短的那条，前面的大爷一定会掏出十张过期优惠券。", true, "AI"],
+        ["早上赶高铁，手里端着刚涂好花生酱的吐司，心里默念千万别掉——掉了，酱那面朝下。", false, "@早八赶车人"],
+        ["耳机线塞进兜里，顺溜的排法只有一种，打结的排法有一万种，走两步掏出来必然是死疙瘩。", true, "AI"]
       ]
     },
     {
-      id: "shannon", cat: "sci", name: "香农熵",
+      id: "shannon", cat: "sci", name: "香农熵", wiki: "熵_(信息论)", baike: "信息熵",
       def: "一句话越让你猜不透下文，它消除的瞎猜就越多，信息量才越大。",
       origin: {
         source: "克劳德·香农1948年在《通信的数学理论》中借热力学熵定义的信息不确定性度量。",
         conflict: "事件先验概率越低、越出乎意料，观测结果所消除的不确定性与信息比特数就越高。",
-        pitfall: "香农熵只度量统计意外度，不等同于“有用价值”——一段纯随机噪声的熵同样极高。"
+        mechanism: "数学公式 H(X) = -∑ p(x) log₂ p(x)，直接给出无损数据压缩的理论极限（香农第一定理）：高频常见词用短编码、低频罕见词用长编码（如霍夫曼编码），平均码长无法低于香农熵。",
+        pitfall: "香农熵只度量统计层面的“意外度”，不等同于语义价值——一段纯白噪声的熵同样拉满。"
       },
       related: ["observer", "byzantine"],
       followups: [],
       ans: [
-        ["我爸每天晚上十点准时发“早点睡”，这条我早就不看了。哪天他没发，我立刻打电话过去。", false, 25, "@异地上班的女儿"],
-        ["领导开两小时会你能背出他下一句，这场会熵几乎为零；医生看了眼化验单说“让家属进来一下”，七个字信息量爆炸。", true, 20],
-        ["天气预报说“撒哈拉明天晴”，等于没说；要是说“撒哈拉明天下暴雪”，信息量直接拉满。", true, 14],
-        ["两面都是正面的假硬币抛一万次也没悬念；只有五五开的真硬币，落地那一刻才给你 1 比特。", true, 11]
+        ["我爸每天晚上十点准时发“早点睡”，这条我早就不看了。哪天他没发，我立刻打电话过去。", false, "@异地上班的女儿"],
+        ["领导开两小时会你能背出他下一句，这场会熵几乎为零；医生看了眼化验单说“让家属进来一下”，七个字信息量爆炸。", true, "AI"],
+        ["天气预报说“撒哈拉明天晴”，等于没说；要是说“撒哈拉明天下暴雪”，信息量直接拉满。", true, "AI"],
+        ["两面都是正面的假硬币抛一万次也没悬念；只有五五开的真硬币，落地那一刻才给你 1 比特。", true, "AI"]
       ]
     },
     {
-      id: "observer", cat: "sci", name: "观察者效应",
+      id: "observer", cat: "sci", name: "观察者效应", wiki: "观察者效应",
       def: "不是意念改变了世界，而是你拿去测量的工具本身撞歪了被测物。",
       origin: {
         source: "源于实验物理学测量扰动分析，常与海森堡不确定性原理并提，但二者机制不同。",
-        conflict: "获取被测对象状态必须发生物理信号交互，而交互能量不可避免地改变对象原状态。",
-        pitfall: "绝非“人类意识或目光导致量子坍缩”，无人值守的自动仪器探测同样产生扰动。"
+        conflict: "获取被测对象信息必须发生物理信号耦合，而耦合能量不可避免地扰动被测系统原状。",
+        mechanism: "工程与物理缓解手段：采用高阻抗探头（电压表内阻趋近无穷大以少分流）、弱测量技术（Weak Measurement）或非接触光学探测，将探测探针与系统的能量交换压到最低。",
+        pitfall: "绝非“人类意识或目光导致量子坍缩”，无人值守的纯物理探测器介入同样产生该效应。"
       },
       related: ["neutrino", "brain_vat", "goodhart"],
       followups: [],
       ans: [
-        ["班主任把脸贴在后门玻璃上，全班交头接耳的状态 0.1 秒内坍缩成端坐低头。", true, 24],
-        ["测胎压时，气压表接上气嘴那一下必须先“噗”地放掉一点气才能读数——你测到的，已经是被你放过气的胎压。", false, 18, "@修车铺老周"],
-        ["黑屋里想知道肥皂泡在哪，手里只有一把高压水枪。射中那一刻你知道位置了，泡泡也没了。", true, 8],
-        ["想测冰西瓜中心凉不凉，捅进去一根刚从开水里捞出来的铁温度计。", true, 6]
+        ["班主任把脸贴在后门玻璃上，全班交头接耳的状态 0.1 秒内坍缩成端坐低头。", true, "AI"],
+        ["测胎压时，气压表接上气嘴那一下必须先“噗”地放掉一点气才能读数——你测到的，已经是被你放过气的胎压。", false, "@修车铺老周"],
+        ["黑屋里想知道肥皂泡在哪，手里只有一把高压水枪。射中那一刻你知道位置了，泡泡也没了。", true, "AI"],
+        ["想测冰西瓜中心凉不凉，捅进去一根刚从开水里捞出来的铁温度计。", true, "AI"]
       ]
     },
     {
-      id: "neutrino", cat: "sci", name: "中微子为什么能穿过人体？",
+      id: "neutrino", cat: "sci", name: "中微子为什么能穿过人体？", wiki: "中微子", baike: "中微子",
       def: "它几乎不和任何东西打交道，原子对它来说跟空房子差不多。",
       origin: {
         source: "泡利1930年为解释β衰变能量缺失预言其存在，莱茵斯与考恩1956年利用核反应堆首次捕获。",
-        conflict: "通量极高（每秒百亿级穿过指尖）却只参与弱相互作用与引力，几乎无视电磁屏障。",
-        pitfall: "并非“绝对不发生碰撞”，只是反应截面极小（约10⁻⁴⁴ cm²），万吨超纯水仍能偶发捕捉。"
+        conflict: "太阳中微子每秒百亿级穿过指尖，却既不带电荷也不受强核力约束，无视常规物质电磁屏障。",
+        mechanism: "底层物理机制与捕捉方案：普通物质靠电子云电磁排斥才显得“实心”，中微子只参与极短程弱相互作用（反应截面仅 10⁻⁴⁴ cm²）。科学家靠在深地灌注数万吨超纯水/液体闪烁体（如超级神冈、江门实验），用海量靶原子概率守株待兔捕捉切伦科夫光。",
+        pitfall: "并非“绝对不碰撞”，只是单个粒子碰撞概率极低；大质量恒星坍缩核心密度极高时中微子也会被挡住。"
       },
       related: ["observer", "shannon"],
       followups: [],
       ans: [
-        ["每秒有几百亿个太阳来的中微子穿过你指甲盖那么大的地方，一辈子可能只有一个会“碰你一下”。", true, 33],
-        ["原子里面空得离谱：原子核要是一颗黄豆，电子在足球场外圈转。中微子又不吃电磁力那一套，穿过你就像风穿过一个空停车场。", true, 21],
-        ["社恐到极点的人参加派对，从人群正中间穿过去，没跟任何人打招呼，也没人发现他来过。", true, 16],
-        ["我们为了抓它，在地下一千多米灌了几万吨超纯水，蹲好几天才逮到几个。它穿过整个地球都不带减速的。", false, 12, "@地下实验室搬砖人"]
+        ["每秒有几百亿个太阳来的中微子穿过你指甲盖那么大的地方，一辈子可能只有一个会“碰你一下”。", true, "AI"],
+        ["原子里面空得离谱：原子核要是一颗黄豆，电子在足球场外圈转。中微子又不吃电磁力那一套，穿过你就像风穿过一个空停车场。", true, "AI"],
+        ["社恐到极点的人参加派对，从人群正中间穿过去，没跟任何人打招呼，也没人发现他来过。", true, "AI"],
+        ["我们为了抓它，在地下一千多米灌了几万吨超纯水，蹲好几天才逮到几个。它穿过整个地球都不带减速的。", false, "@地下实验室搬砖人"]
       ]
     },
     {
-      id: "goodhart", cat: "soc", name: "古德哈特定律",
+      id: "goodhart", cat: "soc", name: "古德哈特定律", wiki: "古德哈特定律",
       def: "当一个指标变成考核目标，它就立刻失去测量价值，只剩造假。",
       origin: {
-        source: "英国经济学家古德哈特1975年针对货币监管提出，人类学家斯特拉森将其推广至通用考核。",
-        conflict: "单一代理指标的统计便利性，与复杂真实目标在奖惩博弈下被策略性套利之间的背离。",
-        pitfall: "并非否定一切量化指标，而是警示静态单一指标一旦绑定重奖重罚必引发动作变形。"
+        source: "英国经济学家古德哈特1975年针对货币政策提出，人类学家斯特拉森将其推广至组织考核。",
+        conflict: "单一代理指标的统计便利性，与复杂真实目标在奖惩激励下被策略性套利之间的背离。",
+        mechanism: "组织治理破局方案：① 改用相互制衡的组合指标（如考核速度必须同步卡死返工率与事故率）；② 区分观测指标与高额奖金硬挂钩；③ 引入不透明抽检与同行定性评审。",
+        pitfall: "并非否定一切量化管理，而是指出单一静态代理指标一旦绑定重奖重罚必诱发系统性刷分。"
       },
       related: ["nash", "observer", "survivor"],
       followups: [],
       ans: [
-        ["殖民时期为了消灭眼镜蛇，政府悬赏死蛇。结果大家开始养蛇换钱；悬赏一取消，养殖户把蛇全放了，街上的蛇比原来还多。", false, 46, "@野生经济史官"],
-        ["为了让孩子运动，我规定每天挥拍 500 下才能看电视，还在拍柄装了计数器。第三天推门一看，他瘫在沙发上两根手指抖拍子，计数 800，汗一滴没流。", false, 31, "@被娃反杀的老张"],
-        ["用代码行数考核程序员，一行能写完的逻辑全拆成五十行，系统越写越慢，周报越来越好看。", true, 22],
-        ["把班级平均分跟班主任奖金绑死，最省力的办法不是教好差生，而是劝最后五名别来考试。", true, 15],
-        ["医院考核“候诊不超过 15 分钟”，分诊台干脆让病人在楼外排队，快轮到了才准进门开始计时。", true, 9],
-        ["客服每天必须拿 15 个五星才发绩效，于是遇到难缠客户就自掏 5 块红包求好评——好评率 100%，产品烂在哪老板永远不知道。", false, 3, "@电商老运营"]
+        [
+          "殖民时期为了消灭眼镜蛇，政府悬赏死蛇。结果大家开始养蛇换钱；悬赏一取消，养殖户把蛇全放了，街上的蛇比原来还多。",
+          false, "@野生经济史官",
+          [{ id: "cr-seed-2", tag: "flaw", reason: "这更偏向激励反向制造恶果（眼镜蛇效应），严格讲古德哈特定律还包含无恶意下的统计相关性自然崩溃。", seedNote: true }]
+        ],
+        ["为了让孩子运动，我规定每天挥拍 500 下才能看电视，还在拍柄装了计数器。第三天推门一看，他瘫在沙发上两根手指抖拍子，计数 800，汗一滴没流。", false, "@被娃反杀的老张"],
+        ["用代码行数考核程序员，一行能写完的逻辑全拆成五十行，系统越写越慢，周报越来越好看。", true, "AI"],
+        ["把班级平均分跟班主任奖金绑死，最省力的办法不是教好差生，而是劝最后五名别来考试。", true, "AI"],
+        ["医院考核“候诊不超过 15 分钟”，分诊台干脆让病人在楼外排队，快轮到了才准进门开始计时。", true, "AI"],
+        ["客服每天必须拿 15 个五星才发绩效，于是遇到难缠客户就自掏 5 块红包求好评——好评率 100%，产品烂在哪老板永远不知道。", false, "@电商老运营"]
       ]
     },
     {
-      id: "nash", cat: "soc", name: "纳什均衡",
+      id: "nash", cat: "soc", name: "纳什均衡", wiki: "纳什均衡",
       def: "所有人都算到了极致，结果全卡死在谁也不敢先退一步的烂局里。",
       origin: {
-        source: "数学家约翰·纳什1950年证明有限非合作博弈必存在策略均衡，奠定现代博弈论核心。",
+        source: "数学家约翰·纳什1950年博士论文证明有限非合作博弈必存在混合策略均衡点。",
         conflict: "个体单方面变招均吃亏的局部稳定解，往往严重背离群体共同利益最大化（帕累托最优）。",
-        pitfall: "常被误传为“人人双赢的最优状态”，其实囚徒困境里全员互相揭发才是典型纳什均衡。"
+        mechanism: "跳出劣质均衡的三大机制：① 引入外部强制契约与违约重罚（红绿灯、反内卷法）；② 将单次博弈变为无限重复博弈（用长期声誉与“一报还一报”促成合作）；③ 改变收益矩阵结构。",
+        pitfall: "常被误传为“人人双赢的最优状态”，其实囚徒困境里全员互相背叛才是典型纳什均衡。"
       },
       related: ["goodhart", "sunk", "byzantine"],
       followups: [],
       ans: [
-        ["办公室里没人敢第一个六点下班，活都干完了，也得互相熬到九点。", true, 30],
-        ["没有红绿灯的十字路口，谁都怕自己一刹车别人就插队，最后四个方向全锁死在路中间。", true, 25],
-        ["演唱会前排一个人站起来，后面全被迫站起来。两万人站得腿酸，谁的视野也没变好，但谁先坐下谁就只能看屁股。", false, 22, "@看台罚站观众"],
-        ["美食街两家奶茶店，一起维持原价都能赚，但都怕对方偷偷半价，只好常年挂着买一送一互相放血。", true, 18]
+        ["办公室里没人敢第一个六点下班，活都干完了，也得互相熬到九点。", true, "AI"],
+        ["没有红绿灯的十字路口，谁都怕自己一刹车别人就插队，最后四个方向全锁死在路中间。", true, "AI"],
+        ["演唱会前排一个人站起来，后面全被迫站起来。两万人站得腿酸，谁的视野也没变好，但谁先坐下谁就只能看屁股。", false, "@看台罚站观众"],
+        ["美食街两家奶茶店，一起维持原价都能赚，但都怕对方偷偷半价，只好常年挂着买一送一互相放血。", true, "AI"]
       ]
     },
     {
-      id: "byzantine", cat: "soc", name: "拜占庭将军问题",
+      id: "byzantine", cat: "soc", name: "拜占庭将军问题", wiki: "拜占庭将军问题",
       def: "在传令兵可能骗人、队友可能叛变时，怎么隔空敲定同一个行动？",
       origin: {
-        source: "兰伯特等1982年发表的分布式系统容错经典论文，后成为区块链共识协议的理论基石。",
-        conflict: "异步不可靠信道与潜在恶意伪造节点并存时，诚实节点如何达成全局一致决策。",
-        pitfall: "无签名口头消息下叛徒达1/3即数学无解；区块链靠工作量证明引入算力成本才绕开限制。"
+        source: "兰伯特、肖斯塔克与皮斯1982年发表的分布式容错论文，是现代分布式共识与区块链的理论起点。",
+        conflict: "网络延迟丢包与节点恶意伪造谎言（两面派叛徒）并存时，诚实节点如何达成完全一致的行动。",
+        mechanism: "三大核心解法：① 兰伯特证明在无签名口头消息下，总节点数必须满足 n ≥ 3f + 1（叛徒严格少于 1/3）才可通过多轮交叉核对容错；② 许可链引入密码学数字签名防篡改，采用 PBFT（实用拜占庭容错）两阶段多数派投票快速达成共识；③ 开放匿名网络（防女巫伪造身份）由中本聪引入工作量证明（PoW）+ 最长链规则，把作恶条件变成掌握全网 >50% 真实算力成本。",
+        pitfall: "常误以为区块链推翻了 1/3 定理，实则是用密码学签名与真金白银电力成本改变了无成本伪造假设。"
       },
       related: ["nash", "shannon"],
-      followups: [],
+      followups: [
+        { id: "fq-byz-c1", text: "为什么刚好只有 3 个将军、其中 1 个是叛徒的时候，一定无解？", author: "@分布式新手", aiReply: "指挥官下令“进攻”，副官B叛变却告诉副官A“指挥官让我撤退”；在A视角里，无法区分是“B在撒谎”还是“指挥官本身就是叛徒、给两人发了相反命令”，对称死局无解。", replies: [] }
+      ],
       ans: [
-        ["异地恋吵架只靠一个爱添油加醋的闺蜜传话，怎么确认“今晚八点老地方和好”真是对方说的？", true, 19],
-        ["四个互不信任的合伙人各关一屋，只能靠一个可能收了黑钱的跑腿传纸条，商量今天是全买还是全撤。", true, 12],
-        ["没有法官的狼人杀，连传递手势的中间人都可能是狼，好人得靠一套没法伪造的办法才能对齐口供。", true, 8],
-        ["装修时我在外地，跟工长、水电工、设计师分别打电话，每人转述的“业主要求”都不一样，最后插座位置是三个版本的平均值。", false, 7, "@异地装修受害者"]
+        ["异地恋吵架只靠一个爱添油加醋的闺蜜传话，怎么确认“今晚八点老地方和好”真是对方说的？", true, "AI"],
+        ["四个互不信任的合伙人各关一屋，只能靠一个可能收了黑钱的跑腿传纸条，商量今天是全买还是全撤。", true, "AI"],
+        ["没有法官的狼人杀，连传递手势的中间人都可能是狼，好人得靠一套没法伪造的办法才能对齐口供。", true, "AI"],
+        ["装修时我在外地，跟工长、水电工、设计师分别打电话，每人转述的“业主要求”都不一样，最后插座位置是三个版本的平均值。", false, "@异地装修受害者"]
       ]
     }
   ];
 
-  // ------------------------- 工具与数据迁移 -------------------------
+  // ------------------------- 工具与数据迁移（v4：0 赞起步 + 四点溯源 + 卡片级追问与挑刺） -------------------------
   const $ = (s, r = document) => r.querySelector(s);
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const fmtHandle = (h) => { const s = String(h || "匿名").trim() || "匿名"; return s.startsWith("@") ? s : `@${s}`; };
   function hash(str) { let h = 2166136261; for (const ch of str) { h ^= ch.codePointAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
-  function rng(seed) { return () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; }; }
-  // 种子赞均落在近 25 天内，使明牌精确赞数与“按近 30 天的赞”完全一致
-  function makeLikes(id, n, now) { const r = rng(hash(id)); return Array.from({ length: n }, () => now - Math.floor(r() * 25 * DAY)); }
   const uid = (p) => `${p}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
+  function cleanSearchTerm(item) {
+    if (item.baike || item.wiki) return { wiki: item.wiki || item.name, baike: item.baike || item.wiki || item.name };
+    const cleaned = String(item.name || "").replace(/^(为什么|如何理解|什么是)/, "").replace(/[？?！!。]+$/, "").trim() || item.name;
+    return { wiki: cleaned, baike: cleaned };
+  }
 
   function hydrateSeedItem(it, k, now) {
     return {
       id: it.id, cat: it.cat, name: it.name, def: it.def,
+      wiki: it.wiki || "", baike: it.baike || "",
       origin: it.origin ? { ...it.origin } : null,
       related: [...(it.related || [])],
       followups: (it.followups || []).map((f) => ({
-        id: f.id, text: f.text, author: f.author, aiReply: f.aiReply || "", createdAt: now - 3 * DAY,
-        replies: (f.replies || []).map((r) => ({ ...r, createdAt: now - 2 * DAY }))
+        id: f.id, text: f.text, author: f.author, aiReply: f.aiReply || "", createdAt: now - 2 * DAY,
+        replies: (f.replies || []).map((r) => ({ ...r, createdAt: now - DAY }))
       })),
       createdAt: now - (SEED_ITEMS.length - k) * 5 * DAY,
       answers: it.ans.map((a, i) => {
         const id = `${it.id}-${i + 1}`;
-        return { id, text: a[0], isAI: a[1], author: a[3] || "AI", likes: makeLikes(id, a[2], now), createdAt: now - 28 * DAY + i * DAY };
+        return {
+          id, text: a[0], isAI: a[1], author: a[2] || "AI",
+          likes: [], // 全员 0 赞公平起步
+          critiques: (a[3] || []).map((c) => ({ ...c, createdAt: now - DAY })),
+          questions: (a[4] || []).map((q) => ({ ...q, aiReply: q.aiReply || "", replies: q.replies || [], createdAt: now - DAY })),
+          createdAt: now - 10 * DAY + i * 3600e3
+        };
       })
     };
   }
@@ -422,69 +489,85 @@
   function buildSeed() {
     const now = Date.now();
     return {
-      version: 3,
+      version: 4,
       cats: SEED_CATS.map((c) => ({ ...c })),
       items: SEED_ITEMS.map((it, k) => hydrateSeedItem(it, k, now))
     };
   }
 
-  function migrateDB(db, user) {
-    if (!db || !Array.isArray(db.items)) return buildSeed();
-    const now = Date.now();
-    const seedMap = new Map(SEED_ITEMS.map((s, idx) => [s.id, { s, idx }]));
-    const wasV2 = (db.version || 2) < 3;
-
-    // 补齐新增种子概念（如 #缸中之脑、#个人同一性），并回填 origin / related / followups
-    for (const [id, { s, idx }] of seedMap.entries()) {
-      const existing = db.items.find((x) => x.id === id);
-      if (!existing) {
-        const insertAt = Math.min(idx, db.items.length);
-        db.items.splice(insertAt, 0, hydrateSeedItem(s, idx, now));
-      } else {
-        if (!existing.origin && s.origin) existing.origin = { ...s.origin };
-        if (!Array.isArray(existing.related) || !existing.related.length) existing.related = [...(s.related || [])];
-        if (!Array.isArray(existing.followups)) {
-          existing.followups = (s.followups || []).map((f) => ({
-            id: f.id, text: f.text, author: f.author, aiReply: f.aiReply || "", createdAt: now - 3 * DAY,
-            replies: (f.replies || []).map((r) => ({ ...r, createdAt: now - 2 * DAY }))
-          }));
-        }
-        // v2 -> v3 时修正旧种子随机跨 120 天导致的近 30 天赞与总赞数排序不一致，同时保留用户已点的赞
-        if (wasV2) {
-          s.ans.forEach((sa, i) => {
-            const match = existing.answers.find((a) => !a.mine && a.text === sa[0]);
-            if (match) {
-              const userLikedTs = user?.liked?.[match.id];
-              const baseLikes = makeLikes(match.id, sa[2], now);
-              if (userLikedTs) baseLikes.push(userLikedTs);
-              match.likes = baseLikes;
-            }
-          });
-        }
-      }
-    }
-    for (const it of db.items) {
-      if (!Array.isArray(it.followups)) it.followups = [];
-      if (!Array.isArray(it.related)) it.related = [];
-    }
-    db.version = 3;
-    return db;
+  function defaultUser() {
+    return { uVer: 3, handle: "我", liked: {}, downvoted: {}, starred: {}, understanding: {}, reported: {}, admin: false };
   }
 
-  function defaultUser() { return { uVer: 2, handle: "我", liked: {}, starred: {}, understanding: {}, reported: {}, admin: false }; }
   function migrateUser(u) {
     const out = { ...defaultUser(), ...(u || {}) };
+    if (!out.downvoted || typeof out.downvoted !== "object") out.downvoted = {};
     if ((u?.uVer || 1) < 2 && out.understanding) {
       for (const k of Object.keys(out.understanding)) {
         const v = Number(out.understanding[k]);
         if (v >= 1 && v <= 10) out.understanding[k] = v * 10;
       }
     }
-    out.uVer = 2;
+    out.uVer = 3;
     return out;
   }
-  function load(key, fallback) { try { const v = JSON.parse(localStorage.getItem(key)); return v || fallback(); } catch { return fallback(); } }
 
+  function migrateDB(db, user) {
+    if (!db || !Array.isArray(db.items)) return buildSeed();
+    const now = Date.now();
+    const wasBeforeV4 = (db.version || 2) < 4;
+    const seedMap = new Map(SEED_ITEMS.map((s, idx) => [s.id, { s, idx }]));
+
+    for (const [id, { s, idx }] of seedMap.entries()) {
+      const existing = db.items.find((x) => x.id === id);
+      if (!existing) {
+        db.items.splice(Math.min(idx, db.items.length), 0, hydrateSeedItem(s, idx, now));
+      } else {
+        // 升级为 4 条完整溯源（含 mechanism 解法机制）与百科词条名
+        existing.origin = { ...s.origin, ...(existing.origin?.mechanism ? existing.origin : { mechanism: s.origin.mechanism, source: s.origin.source, conflict: s.origin.conflict, pitfall: s.origin.pitfall }) };
+        existing.wiki = existing.wiki || s.wiki || "";
+        existing.baike = existing.baike || s.baike || "";
+        if (!Array.isArray(existing.related) || !existing.related.length) existing.related = [...(s.related || [])];
+
+        if (wasBeforeV4) {
+          // 保留用户自己提的概念级追问，替换旧默认追问为精简概念级追问
+          const userQs = (existing.followups || []).filter((q) => q.mine);
+          existing.followups = [
+            ...(s.followups || []).map((f) => ({ id: f.id, text: f.text, author: f.author, aiReply: f.aiReply || "", replies: f.replies || [], createdAt: now - 2 * DAY })),
+            ...userQs
+          ];
+          // 清零旧版模拟高赞，仅保留当前用户真实点过的赞；补齐种子卡片示例挑刺与卡片级追问
+          existing.answers.forEach((a) => {
+            const sa = s.ans.find((x) => x[0] === a.text);
+            if (!a.mine) {
+              const myLike = user?.liked?.[a.id];
+              a.likes = myLike ? [myLike] : [];
+            }
+            if (!Array.isArray(a.critiques)) {
+              a.critiques = (sa?.[3] || []).map((c) => ({ ...c, createdAt: now - DAY }));
+            }
+            if (!Array.isArray(a.questions)) {
+              a.questions = (sa?.[4] || []).map((q) => ({ ...q, aiReply: q.aiReply || "", replies: q.replies || [], createdAt: now - DAY }));
+            }
+          });
+        }
+      }
+    }
+
+    for (const it of db.items) {
+      if (!Array.isArray(it.followups)) it.followups = [];
+      if (!Array.isArray(it.related)) it.related = [];
+      for (const a of (it.answers || [])) {
+        if (!Array.isArray(a.likes)) a.likes = [];
+        if (!Array.isArray(a.critiques)) a.critiques = [];
+        if (!Array.isArray(a.questions)) a.questions = [];
+      }
+    }
+    db.version = 4;
+    return db;
+  }
+
+  function load(key, fallback) { try { const v = JSON.parse(localStorage.getItem(key)); return v || fallback(); } catch { return fallback(); } }
   let USER = migrateUser(load(USER_KEY, defaultUser));
   let DB = migrateDB(load(DB_KEY, buildSeed), USER);
   const saveDB = () => localStorage.setItem(DB_KEY, JSON.stringify(DB));
@@ -497,8 +580,9 @@
     clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add("hidden"), 2600);
   }
 
-  // ------------------------- 比分与理解度状态 -------------------------
+  // ------------------------- 比分、点踩扣权与同分每日轮换 -------------------------
   const visibleAnswers = (item) => item.answers.filter((a) => !USER.reported[a.id]);
+  const downvotePenalty = (a) => (a.critiques || []).filter((c) => !c.seedNote).length;
   function itemScore(item) {
     let ai = 0, hu = 0;
     for (const a of item.answers) { if (a.isAI) ai += a.likes.length; else hu += a.likes.length; }
@@ -514,7 +598,7 @@
     for (const it of DB.items) { const s = itemScore(it); ai += s.ai; hu += s.hu; }
     return { ai, hu };
   }
-  const humanLeads = (s) => s.hu > s.ai;
+  const humanLeads = (s) => s.hu > s.ai; // 0:0 或平局默认红色（AI 占领）
   function scoreText({ ai, hu }, big = false) {
     const cls = big ? "text-base" : "text-xs";
     return `<span class="font-mono ${cls} whitespace-nowrap"><span class="c-ai font-bold">🤖 ${ai}</span><span class="text-[#9A958C]"> : </span><span class="c-hu font-bold">${hu} 🧑</span></span>`;
@@ -523,14 +607,19 @@
     const total = ai + hu; const aiPct = total ? (ai / total) * 100 : 100;
     return `<div class="${h} w-full rounded-full overflow-hidden flex bg-[#EFECE6]" aria-hidden="true"><div class="bg-ai h-full" style="width:${aiPct}%"></div><div class="bg-hu h-full flex-1"></div></div>`;
   }
-  const recentLikes = (a, now) => a.likes.filter((t) => now - t <= RECENT_DAYS * DAY).length;
+  const recentNetScore = (a, now) => a.likes.filter((t) => now - t <= RECENT_DAYS * DAY).length - downvotePenalty(a);
+  const totalNetScore = (a) => a.likes.length - downvotePenalty(a);
+  const daySalt = Math.floor(Date.now() / DAY);
+
   function rankAnswers(item) {
     const now = Date.now();
     return visibleAnswers(item).slice().sort((x, y) =>
-      recentLikes(y, now) - recentLikes(x, now) || y.likes.length - x.likes.length || x.createdAt - y.createdAt);
+      recentNetScore(y, now) - recentNetScore(x, now) ||
+      totalNetScore(y) - totalNetScore(x) ||
+      (hash(`${x.id}:${daySalt}`) - hash(`${y.id}:${daySalt}`)));
   }
 
-  // 理解度分档：≥ 80% 已掌握，< 50% 待死磕，50%–79% 理解中
+  // ------------------------- 理解度分档联动 -------------------------
   function uMeta(val) {
     if (val === undefined || val === null || Number.isNaN(Number(val))) return null;
     const v = Number(val);
@@ -585,13 +674,14 @@
   }
   const ui = {
     homeQuery: "", catQuery: "", catSort: "hot",
-    composeMode: "metaphor", // 'metaphor' | 'question'
     originOpen: {},          // itemId -> bool
-    followupOpen: {},        // itemId -> bool
+    conceptQOpen: {},        // itemId -> bool (顶部概念本身追问区)
+    cardQOpen: {},           // answerId -> bool (每张比方卡片内追问区)
+    critiqueOpen: {},        // answerId -> bool (每张比方卡片内挑刺折叠区)
     replyOpen: "",           // questionId
     aiBriefLoading: {},      // questionId -> bool
     originAiLoading: {},     // itemId -> bool
-    meFilter: "all"          // 'all' | 'todo' | 'mastered' | 'saved'
+    meFilter: "all"
   };
 
   function updateTabBar() {
@@ -698,7 +788,6 @@
       </div>
 
       <div id="home-progress">${homeProgressBanner()}</div>
-
       <div id="home-results">${homeResults()}</div>
     </section>`;
   }
@@ -739,18 +828,53 @@
   }
 
   // ------------------------- ③ 概念详情页 -------------------------
+  function questionItemHtml(q, itemId, dark = false) {
+    const loading = !!ui.aiBriefLoading[q.id];
+    const replyOpen = ui.replyOpen === q.id;
+    const boxCls = dark ? "rounded-xl bg-white/5 border border-white/10 p-3 space-y-2 text-[#F5F5F4]" : "rounded-xl bg-[#F7F6F2] border border-[#E5E2DA] p-3 space-y-2";
+    const metaCls = dark ? "text-[#A8A29E]" : "text-[#8C867B]";
+    const aiBoxCls = dark ? "rounded-lg bg-white/10 px-2.5 py-2 text-xs text-[#E7E5E4] leading-relaxed" : "rounded-lg bg-[#EFECE6]/85 px-2.5 py-2 text-xs text-[#292524] leading-relaxed";
+    const btnCls = dark ? "px-2 py-0.5 rounded-md bg-white/10 hover:bg-white/20 text-white transition" : "px-2 py-0.5 rounded-md border border-[#D4CFC3] bg-[#FCFBF9] hover:bg-[#EFECE6] text-[#1C1B18] transition";
+    return `<div class="${boxCls}" data-q="${esc(q.id)}">
+      <p class="text-xs sm:text-[13px] leading-relaxed whitespace-pre-wrap">${esc(q.text)}</p>
+      <div class="flex items-center justify-between gap-2 text-[11px] ${metaCls}">
+        <span>${esc(fmtHandle(q.author))}</span>
+        <div class="flex items-center gap-1.5">
+          <button type="button" class="px-1.5 py-0.5 rounded-md hover:opacity-80 transition" data-action="toggle-reply" data-id="${esc(q.id)}">💬 回复</button>
+          <button type="button" class="${btnCls}" data-action="ai-brief" data-id="${esc(q.id)}" ${loading ? "disabled" : ""}>
+            ${loading ? "✨ 简答中…" : (q.aiReply ? "✨ 重新简答" : "✨ AI 简答")}
+          </button>
+        </div>
+      </div>
+      ${q.aiReply ? `<div class="${aiBoxCls}"><span class="font-semibold">✨ AI 简答：</span>${esc(q.aiReply)}</div>` : ""}
+      ${q.replies?.length ? `<div class="pt-1.5 border-t ${dark ? "border-white/10" : "border-[#E5E2DA]"} space-y-1">
+        ${q.replies.map((rp) => `<p class="text-xs leading-relaxed ${dark ? "text-[#D6D3D1]" : "text-[#44403C]"}"><span class="${metaCls} font-medium">${esc(fmtHandle(rp.author))}：</span>${esc(rp.text)}</p>`).join("")}
+      </div>` : ""}
+      <form class="${replyOpen ? "flex" : "hidden"} items-center gap-1.5 pt-1" data-reply-form="${esc(q.id)}" data-item="${esc(itemId)}">
+        <input type="text" name="replyText" maxlength="160" required placeholder="写一句简明回复…"
+          class="flex-1 min-w-0 bg-[#FCFBF9] text-[#1C1B18] border border-[#D4CFC3] rounded-lg px-2.5 py-1.5 focus:outline-none">
+        <button type="submit" class="text-xs px-3 py-1.5 rounded-lg ${dark ? "bg-white text-[#1C1B18]" : "bg-[#1C1B18] text-[#F7F6F2]"} font-medium shrink-0">发送</button>
+      </form>
+    </div>`;
+  }
+
   function originDrawer(it) {
     const o = it.origin;
     const isOpen = !!ui.originOpen[it.id];
+    const qOpen = !!ui.conceptQOpen[it.id];
+    const cQs = it.followups || [];
+    const { wiki, baike } = cleanSearchTerm(it);
+    const wikiUrl = `https://zh.wikipedia.org/wiki/${encodeURIComponent(wiki)}`;
+    const baikeUrl = `https://baike.baidu.com/item/${encodeURIComponent(baike)}`;
+
     let body = "";
-    if (o && (o.source || o.conflict || o.pitfall)) {
-      body = `<ol class="space-y-1.5 text-xs text-[#E7E5E4] leading-relaxed list-none">
-        <li><span class="text-[#A8A29E] font-mono">1.</span> <strong class="text-white font-semibold">出处与变体：</strong>${esc(o.source)}</li>
-        <li><span class="text-[#A8A29E] font-mono">2.</span> <strong class="text-white font-semibold">核心矛盾：</strong>${esc(o.conflict)}</li>
-        <li><span class="text-[#A8A29E] font-mono">3.</span> <strong class="text-white font-semibold">常见误区：</strong>${esc(o.pitfall)}</li>
+    if (o && (o.source || o.conflict || o.mechanism || o.pitfall)) {
+      body = `<ol class="space-y-2 text-xs text-[#E7E5E4] leading-relaxed list-none">
+        ${o.source ? `<li><span class="text-[#A8A29E] font-mono">1.</span> <strong class="text-white font-semibold">出处与演进：</strong>${esc(o.source)}</li>` : ""}
+        ${o.conflict ? `<li><span class="text-[#A8A29E] font-mono">2.</span> <strong class="text-white font-semibold">核心矛盾：</strong>${esc(o.conflict)}</li>` : ""}
+        ${o.mechanism ? `<li><span class="text-[#A8A29E] font-mono">3.</span> <strong class="text-white font-semibold">解法与机制：</strong>${esc(o.mechanism)}</li>` : ""}
+        ${o.pitfall ? `<li><span class="text-[#A8A29E] font-mono">4.</span> <strong class="text-white font-semibold">常见误区：</strong>${esc(o.pitfall)}</li>` : ""}
       </ol>`;
-    } else if (typeof o === "string" && o.trim()) {
-      body = `<p class="text-xs text-[#E7E5E4] leading-relaxed">${esc(o)}</p>`;
     } else {
       const loading = !!ui.originAiLoading[it.id];
       body = `<div class="flex items-center justify-between gap-2 text-xs text-[#A8A29E]">
@@ -759,17 +883,82 @@
           class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white transition">${loading ? "✨ 生成中…" : "✨ AI 补全溯源"}</button>
       </div>`;
     }
+
+    const conceptQHtml = qOpen ? `<div class="mt-3 pt-3 border-t border-white/10 space-y-2.5">
+      ${cQs.length ? cQs.map((q) => questionItemHtml(q, it.id, true)).join("") : `<p class="text-xs text-[#A8A29E]">针对概念定义或底层原理的疑问，可在此直接追问：</p>`}
+      <form class="flex items-center gap-2 pt-0.5" data-ask-concept="${esc(it.id)}">
+        <input type="text" name="qText" maxlength="200" required placeholder="追问这个概念本身（如边界条件、历史方案）…"
+          class="flex-1 min-w-0 bg-[#FCFBF9] text-[#1C1B18] border border-white/20 rounded-xl px-3 py-2 focus:outline-none">
+        <button type="submit" class="text-xs px-3.5 py-2 rounded-xl bg-white text-[#1C1B18] font-semibold shrink-0">追问</button>
+      </form>
+    </div>` : "";
+
     return `<details id="origin-drawer" data-item="${esc(it.id)}" ${isOpen ? "open" : ""} class="bg-[#1C1B18] text-[#F7F6F2] rounded-2xl overflow-hidden shadow-sm">
       <summary class="px-4 py-3.5 cursor-pointer select-none flex items-start justify-between gap-3">
         <span class="font-ed text-base leading-relaxed">${esc(it.def)}</span>
         <span class="shrink-0 text-[11px] text-[#A8A29E] font-mono pt-1 whitespace-nowrap"><span class="fold-arrow inline-block transition-transform">⌄</span> 溯源</span>
       </summary>
-      <div class="px-4 pb-4 pt-2.5 border-t border-white/10">${body}</div>
+      <div class="px-4 pb-4 pt-3 border-t border-white/10 space-y-3">
+        ${body}
+        <div class="pt-2.5 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#A8A29E]">
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span>📖 深读：</span>
+            <a href="${wikiUrl}" target="_blank" rel="noopener noreferrer" class="text-[#E7E5E4] hover:text-white underline underline-offset-4">维基百科 ↗</a>
+            <a href="${baikeUrl}" target="_blank" rel="noopener noreferrer" class="text-[#E7E5E4] hover:text-white underline underline-offset-4">百度百科 ↗</a>
+          </div>
+          <button type="button" data-action="toggle-concept-q" data-id="${esc(it.id)}" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[#F5F5F4] transition">
+            💭 追问概念${cQs.length ? ` (${cQs.length})` : ""}
+          </button>
+        </div>
+        ${conceptQHtml}
+      </div>
     </details>`;
   }
 
-  function answerCard(a, label) {
-    const mine = !!a.mine; const liked = !!USER.liked[a.id]; const starred = !!USER.starred[a.id];
+  function cardCritiquesHtml(a) {
+    const critiques = a.critiques || [];
+    if (!critiques.length) return "";
+    const withReason = critiques.filter((c) => c.reason && c.reason.trim());
+    if (!withReason.length) {
+      // 只有标签没有填理由时，不公开踩数，仅给一行极淡定性标签提示
+      const topTag = dvTagLabel(critiques[critiques.length - 1].tag);
+      return `<p class="text-[11px] text-[#9A958C] pt-1 border-t border-dashed border-[#ECE9E1]">⚠️ 读者边界提示：${esc(topTag)}</p>`;
+    }
+    const open = !!ui.critiqueOpen[a.id];
+    return `<details data-critique-drawer="${esc(a.id)}" ${open ? "open" : ""} class="pt-2 border-t border-dashed border-[#E5E2DA] text-xs">
+      <summary class="cursor-pointer select-none text-[11px] text-[#78716C] hover:text-[#1C1B18] inline-flex items-center gap-1">
+        <span>🔍 边界挑刺 (${withReason.length})</span>
+        <span class="fold-arrow inline-block transition-transform">⌄</span>
+      </summary>
+      <div class="mt-2 space-y-1.5">
+        ${withReason.map((c) => `<div class="rounded-xl bg-[#FAF6EE] border border-[#EDE5D2] px-3 py-2 text-xs text-[#57534E] leading-relaxed">
+          <span class="inline-block text-[10px] px-1.5 py-0.5 rounded bg-[#EFE9DA] text-[#57534E] mr-1.5 font-medium">${esc(dvTagLabel(c.tag))}</span>${esc(c.reason)}
+        </div>`).join("")}
+      </div>
+    </details>`;
+  }
+
+  function cardQuestionsHtml(a, itemId) {
+    const qs = a.questions || [];
+    if (!ui.cardQOpen[a.id]) return "";
+    return `<div class="pt-2.5 border-t border-dashed border-[#E5E2DA] space-y-2.5">
+      ${qs.length ? qs.map((q) => questionItemHtml(q, itemId, false)).join("") : `<p class="text-xs text-[#9A958C]">对这个比方的逻辑或延伸场景有疑问？直接追问：</p>`}
+      <form class="flex items-center gap-2" data-ask-card="${esc(a.id)}" data-item="${esc(itemId)}">
+        <input type="text" name="qText" maxlength="200" required placeholder="顺着这条比方提个追问…"
+          class="flex-1 min-w-0 bg-[#FCFBF9] border border-[#D4CFC3] focus:border-[#1C1B18] rounded-xl px-3 py-2 focus:outline-none">
+        <button type="submit" class="text-xs px-3.5 py-2 rounded-xl bg-[#1C1B18] text-[#F7F6F2] font-medium shrink-0">追问</button>
+      </form>
+    </div>`;
+  }
+
+  function answerCard(a, itemId, label) {
+    const mine = !!a.mine;
+    const liked = !!USER.liked[a.id];
+    const downvoted = !!USER.downvoted[a.id];
+    const starred = !!USER.starred[a.id];
+    const qCount = (a.questions || []).length;
+    const qOpen = !!ui.cardQOpen[a.id];
+
     return `<article class="card p-4 space-y-3" data-answer="${esc(a.id)}">
       ${label ? `<div class="text-[11px] font-mono text-[#9A958C]">${label}</div>` : ""}
       <p class="font-ed text-[15px] leading-relaxed whitespace-pre-wrap">${esc(a.text)}</p>
@@ -778,9 +967,14 @@
         <button type="button" class="icon-btn" data-action="like" data-id="${esc(a.id)}" aria-pressed="${liked}" aria-label="点赞">
           <span>👍</span><span class="font-mono" data-like-count="${esc(a.id)}">${a.likes.length}</span>
         </button>
+        ${mine ? "" : `<button type="button" class="icon-btn" data-action="downvote" data-id="${esc(a.id)}" aria-pressed="${downvoted}" aria-label="点踩或指出漏洞" title="点踩 / 指出漏洞">👎</button>`}
+        <button type="button" class="icon-btn" data-action="toggle-card-q" data-id="${esc(a.id)}" aria-pressed="${qOpen}" aria-label="追问此比方">
+          <span>💬</span>${qCount ? `<span class="font-mono">${qCount}</span>` : `<span class="text-[11px]">追问</span>`}
+        </button>
         <button type="button" class="icon-btn" data-action="star" data-id="${esc(a.id)}" aria-pressed="${starred}" aria-label="收藏">${starred ? "⭐ 已收藏" : "☆"}</button>
-        ${mine ? "" : `<button type="button" class="icon-btn" data-action="report" data-id="${esc(a.id)}" aria-label="举报离题或垃圾内容" title="举报离题 / 垃圾内容">⚑</button>`}
       </div>
+      ${cardCritiquesHtml(a)}
+      ${cardQuestionsHtml(a, itemId)}
     </article>`;
   }
 
@@ -799,69 +993,8 @@
           <button type="button" class="icon-btn border border-[#D4CFC3]" data-action="rand-new">换一条</button>
         </div>
       </div>
-      ${cur ? answerCard(cur) : ""}
+      ${cur ? answerCard(cur, item.id) : ""}
     </div>`;
-  }
-
-  function followupSection(it) {
-    const list = it.followups || [];
-    const isOpen = !!ui.followupOpen[it.id];
-    const itemsHtml = list.length ? list.map((q) => {
-      const loading = !!ui.aiBriefLoading[q.id];
-      const replyOpen = ui.replyOpen === q.id;
-      return `<div class="card p-3.5 space-y-2.5" data-q="${esc(q.id)}">
-        <p class="text-sm text-[#1C1B18] leading-relaxed whitespace-pre-wrap">${esc(q.text)}</p>
-        <div class="flex items-center justify-between gap-2 text-[11px] text-[#8C867B]">
-          <span>🧑 ${esc(fmtHandle(q.author))}</span>
-          <div class="flex items-center gap-1.5">
-            <button type="button" class="px-2 py-0.5 rounded-lg hover:bg-[#EFECE6] text-[#57534E] transition" data-action="toggle-reply" data-id="${esc(q.id)}">💬 回复</button>
-            <button type="button" class="px-2.5 py-0.5 rounded-lg border border-[#D4CFC3] bg-[#FCFBF9] hover:bg-[#EFECE6] text-[#1C1B18] transition" data-action="ai-brief" data-id="${esc(q.id)}" ${loading ? "disabled" : ""}>
-              ${loading ? "✨ 简答中…" : (q.aiReply ? "✨ 重新简答" : "✨ AI 简答")}
-            </button>
-          </div>
-        </div>
-        ${q.aiReply ? `<div class="rounded-xl bg-[#EFECE6]/75 border border-[#E5E2DA] px-3 py-2 text-xs text-[#292524] leading-relaxed">
-          <span class="font-semibold text-[#1C1B18]">✨ AI 简答：</span>${esc(q.aiReply)}
-        </div>` : ""}
-        ${q.replies?.length ? `<div class="pt-2 border-t border-[#EFECE6] space-y-1.5">
-          ${q.replies.map((rp) => `<p class="text-xs text-[#44403C] leading-relaxed"><span class="text-[#8C867B] font-medium">${esc(fmtHandle(rp.author))}：</span>${esc(rp.text)}</p>`).join("")}
-        </div>` : ""}
-        <form class="${replyOpen ? "flex" : "hidden"} items-center gap-2 pt-1" data-reply-form="${esc(q.id)}" data-item="${esc(it.id)}">
-          <input type="text" name="replyText" maxlength="160" required placeholder="单层简明回复…"
-            class="flex-1 min-w-0 bg-[#FCFBF9] border border-[#D4CFC3] focus:border-[#1C1B18] rounded-xl px-3 py-1.5 focus:outline-none">
-          <button type="submit" class="text-xs px-3 py-2 rounded-xl bg-[#1C1B18] text-[#F7F6F2] shrink-0">发送</button>
-        </form>
-      </div>`;
-    }).join("") : `<p class="text-xs text-[#9A958C] py-2">暂无延伸追问。可在下方切换至「💭 提个追问」发起讨论。</p>`;
-
-    return `<details id="followup-details" data-item="${esc(it.id)}" ${isOpen ? "open" : ""} class="pt-3 border-t border-dashed border-[#D6D3C9]">
-      <summary class="py-1 cursor-pointer select-none flex items-center justify-between text-xs font-semibold text-[#44403C]">
-        <span>💭 延伸追问 (<span id="followup-count">${list.length}</span>) <span class="fold-arrow inline-block transition-transform text-[#9A958C] ml-0.5">⌄</span></span>
-      </summary>
-      <div class="mt-2.5 space-y-2.5">${itemsHtml}</div>
-    </details>`;
-  }
-
-  function composeBox(it) {
-    const isQ = ui.composeMode === "question";
-    return `<form id="answer-form" class="pt-3 border-t border-dashed border-[#D6D3C9] space-y-2.5" data-item="${esc(it.id)}">
-      <div class="flex items-center justify-between gap-2">
-        <div class="flex items-center gap-1.5" role="tablist" aria-label="输入类型切换">
-          <button type="button" role="tab" class="chip" data-action="compose-mode" data-mode="metaphor" aria-pressed="${!isQ}">🎯 打个比方</button>
-          <button type="button" role="tab" class="chip" data-action="compose-mode" data-mode="question" aria-pressed="${isQ}">💭 提个追问</button>
-        </div>
-        ${isQ ? `<span class="text-[11px] text-[#9A958C] font-mono">${esc(fmtHandle(USER.handle))}</span>` : ""}
-      </div>
-      <label for="answer-text" class="sr-only">${isQ ? "提个追问" : "打个比方"}</label>
-      <textarea id="answer-text" rows="3" maxlength="300" required
-        placeholder="${isQ ? "围绕概念边界、极端反例或适用条件，提一个追问…" : "用一件你经历过的具体小事，把它讲明白…"}"
-        class="w-full bg-[#FCFBF9] border border-[#D6D3C9] focus:border-[#1C1B18] rounded-2xl p-3.5 leading-relaxed focus:outline-none"></textarea>
-      <div class="flex justify-end">
-        <button type="submit" id="answer-submit-btn" class="text-xs px-5 py-2.5 rounded-xl bg-[#1C1B18] hover:bg-[#33302B] text-[#F7F6F2] font-medium">
-          ${isQ ? "发布追问" : "发布比方"}
-        </button>
-      </div>
-    </form>`;
   }
 
   function understandingOutputHtml(meta) {
@@ -918,19 +1051,24 @@
         <div id="origin-wrap">${originDrawer(it)}</div>
       </header>
 
-      ${top.length ? `<div class="space-y-3">
-        <h2 class="text-xs font-semibold text-[#44403C]">🏆 最受欢迎的比方 <span class="font-normal text-[#9A958C]">· 按近 30 天的赞</span></h2>
-        ${top.map((a, i) => answerCard(a, `TOP ${i + 1}`)).join("")}
+      ${top.length ? `<div id="top-block" class="space-y-3">
+        <h2 class="text-xs font-semibold text-[#44403C]">🏆 最受欢迎的比方 <span class="font-normal text-[#9A958C]">· 按近 30 天净赞</span></h2>
+        ${top.map((a, i) => answerCard(a, it.id, `TOP ${i + 1}`)).join("")}
       </div>` : `<p class="text-sm text-[#8C867B] text-center py-4">还没有比方</p>`}
 
       ${ranked.length > 3 ? `<div id="rand-block" class="pt-3 border-t border-dashed border-[#D6D3C9]">${randomBlock(it)}</div>` : ""}
 
-      <div id="followup-wrap">${followupSection(it)}</div>
-
-      <div id="compose-wrap">${composeBox(it)}</div>
+      <form id="answer-form" class="pt-3 border-t border-dashed border-[#D6D3C9] space-y-2.5" data-item="${esc(it.id)}">
+        <label for="answer-text" class="text-xs font-semibold text-[#44403C]">✍️ 我也来打个比方</label>
+        <textarea id="answer-text" rows="3" maxlength="300" required
+          placeholder="用一件你经历过的具体小事，把它讲明白…"
+          class="w-full bg-[#FCFBF9] border border-[#D6D3C9] focus:border-[#1C1B18] rounded-2xl p-3.5 leading-relaxed focus:outline-none"></textarea>
+        <div class="flex justify-end">
+          <button type="submit" class="text-xs px-5 py-2.5 rounded-xl bg-[#1C1B18] hover:bg-[#33302B] text-[#F7F6F2] font-medium">发布比方</button>
+        </div>
+      </form>
 
       ${understandingRow(it)}
-
       ${relatedRow(it)}
     </section>`;
   }
@@ -940,7 +1078,9 @@
     const allGroups = DB.items.map((it) => {
       const starred = it.answers.filter((a) => USER.starred[a.id] && !USER.reported[a.id]);
       const mine = it.answers.filter((a) => a.mine);
-      const myQ = (it.followups || []).filter((q) => q.mine);
+      const myConceptQs = (it.followups || []).filter((q) => q.mine);
+      const myCardQs = it.answers.flatMap((a) => (a.questions || []).filter((q) => q.mine));
+      const myQ = [...myConceptQs, ...myCardQs];
       const meta = uMeta(USER.understanding[it.id]);
       return { it, starred, mine, myQ, meta, has: starred.length || mine.length || myQ.length || !!meta };
     }).filter((g) => g.has);
@@ -1035,6 +1175,80 @@
     return `<section class="text-center py-16 space-y-3"><p class="text-sm text-[#8C867B]">找不到这个页面</p><a href="#/" class="text-xs underline">回首页</a></section>`;
   }
 
+  // ------------------------- 点踩 / 边界挑刺弹窗交互 -------------------------
+  const dvDialog = $("#downvote-dialog");
+  let dvTargetId = "";
+  let dvSelectedTag = "flaw";
+
+  function renderDvTags() {
+    $("#dv-tags").innerHTML = DV_TAGS.map((t) =>
+      `<button type="button" role="radio" aria-checked="${dvSelectedTag === t.id}" class="chip" data-dv-tag="${t.id}" aria-pressed="${dvSelectedTag === t.id}">${esc(t.label)}</button>`
+    ).join("");
+    $("#dv-reason-wrap").classList.toggle("hidden", dvSelectedTag === "spam");
+  }
+
+  function openDownvoteDialog(answerId) {
+    const f = findAnswer(answerId); if (!f) return;
+    if (f.a.mine) return toast("不能踩自己写的比方");
+    dvTargetId = answerId;
+    const prev = USER.downvoted[answerId];
+    dvSelectedTag = prev?.tag || "flaw";
+    $("#dv-reason").value = prev?.reason || "";
+    $("#dv-remove-btn").classList.toggle("hidden", !prev);
+    renderDvTags();
+    dvDialog.showModal();
+  }
+
+  dvDialog.addEventListener("click", (e) => {
+    if (e.target === dvDialog || e.target.closest("[data-close-dv]")) { dvDialog.close(); return; }
+    const tagBtn = e.target.closest("[data-dv-tag]");
+    if (tagBtn) { dvSelectedTag = tagBtn.dataset.dvTag; renderDvTags(); }
+  });
+
+  $("#dv-remove-btn").addEventListener("click", () => {
+    const f = findAnswer(dvTargetId);
+    const prev = USER.downvoted[dvTargetId];
+    if (f && prev) {
+      f.a.critiques = (f.a.critiques || []).filter((c) => c.id !== prev.critiqueId);
+      delete USER.downvoted[dvTargetId];
+      saveDB(); saveUser();
+    }
+    dvDialog.close();
+    render();
+    toast("已取消点踩");
+  });
+
+  $("#downvote-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const f = findAnswer(dvTargetId); if (!f) return;
+    if (dvSelectedTag === "spam") {
+      USER.reported[dvTargetId] = true;
+      saveUser();
+      dvDialog.close();
+      render();
+      return toast("已按离题 / 垃圾内容隐藏该比方");
+    }
+    // 点踩与点赞互斥：若之前点过赞则自动撤回赞
+    if (USER.liked[dvTargetId]) {
+      const idx = f.a.likes.indexOf(USER.liked[dvTargetId]);
+      if (idx >= 0) f.a.likes.splice(idx, 1); else f.a.likes.pop();
+      delete USER.liked[dvTargetId];
+    }
+    const prev = USER.downvoted[dvTargetId];
+    if (prev) f.a.critiques = (f.a.critiques || []).filter((c) => c.id !== prev.critiqueId);
+
+    const reason = $("#dv-reason").value.trim();
+    const critiqueId = uid("cr");
+    if (!Array.isArray(f.a.critiques)) f.a.critiques = [];
+    f.a.critiques.push({ id: critiqueId, tag: dvSelectedTag, reason, mine: true, createdAt: Date.now() });
+    USER.downvoted[dvTargetId] = { critiqueId, tag: dvSelectedTag, reason, ts: Date.now() };
+    if (reason) ui.critiqueOpen[dvTargetId] = true;
+    saveDB(); saveUser();
+    dvDialog.close();
+    render();
+    toast(reason ? "已记录点踩，你的边界挑刺已折叠附在卡片下方" : "已记录点踩（踩数不公开，已降低其排序权重）");
+  });
+
   // ------------------------- DeepSeek API 辅助 -------------------------
   let pendingKeyAction = null;
   const keyDialog = $("#key-dialog");
@@ -1059,17 +1273,27 @@
     keyDialog.showModal();
   }
 
-  async function runAiBrief(qId, apiKey) {
-    let targetItem = null, targetQ = null;
+  function findQuestion(qId) {
     for (const it of DB.items) {
-      const q = (it.followups || []).find((x) => x.id === qId);
-      if (q) { targetItem = it; targetQ = q; break; }
+      const cq = (it.followups || []).find((x) => x.id === qId);
+      if (cq) return { it, a: null, q: cq };
+      for (const a of (it.answers || [])) {
+        const aq = (a.questions || []).find((x) => x.id === qId);
+        if (aq) return { it, a, q: aq };
+      }
     }
-    if (!targetItem || !targetQ) return;
+    return null;
+  }
+
+  async function runAiBrief(qId, apiKey) {
+    const found = findQuestion(qId);
+    if (!found) return;
+    const { it, a, q } = found;
     ui.aiBriefLoading[qId] = true;
-    ui.followupOpen[targetItem.id] = true;
-    if ($("#followup-wrap")) $("#followup-wrap").innerHTML = followupSection(targetItem);
+    if (a) ui.cardQOpen[a.id] = true; else { ui.originOpen[it.id] = true; ui.conceptQOpen[it.id] = true; }
+    render();
     try {
+      const contextLine = a ? `所针对的具体比方：「${a.text}」\n` : "";
       const res = await fetch("https://api.deepseek.com/chat/completions", {
         method: "POST",
         headers: { "Content-Type": "application/json", "Authorization": `Bearer ${apiKey}` },
@@ -1077,24 +1301,22 @@
           model: "deepseek-chat",
           temperature: 0.4,
           messages: [
-            { role: "system", content: "你是一位严谨凝练的学者。针对用户在某概念下提出的追问，直接给出准确、硬核、零废话的科普简答，严格控制在 100 字以内，纯文本一段话输出，不要使用 Markdown 标题或列表。" },
-            { role: "user", content: `概念：「${targetItem.name}」（定义：${targetItem.def}）\n追问：${targetQ.text}` }
+            { role: "system", content: "你是一位严谨凝练的学者。针对用户在某概念或具体比喻下提出的追问，直接给出准确、硬核、零寒暄的科普简答，严格控制在 100 字以内，纯文本一段话输出，不用 Markdown。" },
+            { role: "user", content: `概念：「${it.name}」（定义：${it.def}）\n${contextLine}追问：${q.text}` }
           ]
         })
       });
       if (!res.ok) throw new Error(`API ${res.status}`);
       const data = await res.json();
-      const reply = String(data?.choices?.[0]?.message?.content || "").trim().replace(/\s+/g, " ").slice(0, 120);
+      const reply = String(data?.choices?.[0]?.message?.content || "").trim().replace(/\s+/g, " ").slice(0, 130);
       if (!reply) throw new Error("返回为空");
-      targetQ.aiReply = reply;
+      q.aiReply = reply;
       saveDB();
     } catch (err) {
       toast(`AI 简答失败：${err.message}`);
     } finally {
       delete ui.aiBriefLoading[qId];
-      if (route().page === "item" && route().id === targetItem.id && $("#followup-wrap")) {
-        $("#followup-wrap").innerHTML = followupSection(targetItem);
-      }
+      if (route().page === "item" && route().id === it.id) render();
     }
   }
 
@@ -1112,7 +1334,7 @@
           response_format: { type: "json_object" },
           temperature: 0.3,
           messages: [
-            { role: "system", content: `请为概念输出严谨的溯源解析 JSON（三项合计严格控制在 150 字以内）：{"source":"出处与变体","conflict":"核心矛盾","pitfall":"常见误区"}` },
+            { role: "system", content: `请为概念输出严谨的四点溯源解析 JSON（四项合计控制在 260 字以内）：{"source":"出处与演进","conflict":"核心矛盾","mechanism":"解法与底层机制","pitfall":"常见误区"}` },
             { role: "user", content: `概念：「${it.name}」（${it.def}）` }
           ]
         })
@@ -1120,11 +1342,12 @@
       if (!res.ok) throw new Error(`API ${res.status}`);
       const data = await res.json();
       const out = JSON.parse(data?.choices?.[0]?.message?.content || "{}");
-      if (out.source || out.conflict || out.pitfall) {
+      if (out.source || out.conflict || out.mechanism || out.pitfall) {
         it.origin = {
-          source: String(out.source || "").trim().slice(0, 60),
-          conflict: String(out.conflict || "").trim().slice(0, 55),
-          pitfall: String(out.pitfall || "").trim().slice(0, 60)
+          source: String(out.source || "").trim().slice(0, 75),
+          conflict: String(out.conflict || "").trim().slice(0, 65),
+          mechanism: String(out.mechanism || "").trim().slice(0, 110),
+          pitfall: String(out.pitfall || "").trim().slice(0, 70)
         };
         saveDB();
       }
@@ -1138,7 +1361,7 @@
     }
   }
 
-  // ------------------------- 交互事件 -------------------------
+  // ------------------------- 全局事件 -------------------------
   function findAnswer(id) {
     for (const it of DB.items) { const a = it.answers.find((x) => x.id === id); if (a) return { it, a }; }
     return null;
@@ -1147,7 +1370,7 @@
   document.addEventListener("toggle", (e) => {
     const t = e.target;
     if (t.id === "origin-drawer" && t.dataset.item) ui.originOpen[t.dataset.item] = t.open;
-    else if (t.id === "followup-details" && t.dataset.item) ui.followupOpen[t.dataset.item] = t.open;
+    else if (t.dataset.critiqueDrawer) ui.critiqueOpen[t.dataset.critiqueDrawer] = t.open;
   }, true);
 
   document.addEventListener("click", (e) => {
@@ -1159,6 +1382,13 @@
     if (act === "like") {
       const f = findAnswer(id); if (!f) return;
       if (f.a.mine) return toast("不能给自己点赞");
+      // 点赞时若之前点过踩，自动移除纯点踩状态（若写过挑刺理由仍可保留或一并撤回）
+      if (!USER.liked[id] && USER.downvoted[id]) {
+        const prev = USER.downvoted[id];
+        f.a.critiques = (f.a.critiques || []).filter((c) => c.id !== prev.critiqueId);
+        delete USER.downvoted[id];
+        document.querySelectorAll(`[data-action="downvote"][data-id="${CSS.escape(id)}"]`).forEach((b) => b.setAttribute("aria-pressed", "false"));
+      }
       if (USER.liked[id]) {
         const i = f.a.likes.indexOf(USER.liked[id]); if (i >= 0) f.a.likes.splice(i, 1); else f.a.likes.pop();
         delete USER.liked[id];
@@ -1169,6 +1399,20 @@
       const on = !!USER.liked[id];
       document.querySelectorAll(`[data-action="like"][data-id="${CSS.escape(id)}"]`).forEach((b) => b.setAttribute("aria-pressed", String(on)));
       document.querySelectorAll(`[data-like-count="${CSS.escape(id)}"]`).forEach((sp) => { sp.textContent = String(f.a.likes.length); });
+    } else if (act === "downvote") {
+      openDownvoteDialog(id);
+    } else if (act === "toggle-card-q") {
+      ui.cardQOpen[id] = !ui.cardQOpen[id];
+      render();
+      if (ui.cardQOpen[id]) $(`[data-ask-card="${CSS.escape(id)}"] input`)?.focus();
+    } else if (act === "toggle-concept-q") {
+      ui.originOpen[id] = true;
+      ui.conceptQOpen[id] = !ui.conceptQOpen[id];
+      if ($("#origin-wrap")) {
+        const it = DB.items.find((x) => x.id === id);
+        if (it) $("#origin-wrap").innerHTML = originDrawer(it);
+        if (ui.conceptQOpen[id]) $(`[data-ask-concept="${CSS.escape(id)}"] input`)?.focus();
+      }
     } else if (act === "star") {
       if (USER.starred[id]) delete USER.starred[id]; else USER.starred[id] = Date.now();
       saveUser();
@@ -1177,9 +1421,6 @@
         b.setAttribute("aria-pressed", String(on)); b.textContent = on ? "⭐ 已收藏" : "☆";
       });
       if (on) toast("已收藏，可在「我的」里查看");
-    } else if (act === "report") {
-      if (!confirm("举报这条为离题 / 垃圾内容？举报后你将不再看到它。")) return;
-      USER.reported[id] = true; saveUser(); render(); toast("已举报，感谢反馈");
     } else if (act === "rand-prev" || act === "rand-next" || act === "rand-new") {
       const it = DB.items.find((x) => x.id === r.id); if (!it) return;
       const st = ensureRand(it);
@@ -1190,22 +1431,10 @@
         if (nid) { st.hist = st.hist.slice(0, st.idx + 1); st.hist.push(nid); st.idx = st.hist.length - 1; }
       }
       $("#rand-block").innerHTML = randomBlock(it);
-    } else if (act === "compose-mode") {
-      const draft = $("#answer-text")?.value || "";
-      ui.composeMode = el.dataset.mode === "question" ? "question" : "metaphor";
-      const it = DB.items.find((x) => x.id === r.id);
-      if (it && $("#compose-wrap")) {
-        $("#compose-wrap").innerHTML = composeBox(it);
-        const ta = $("#answer-text"); if (ta) { ta.value = draft; ta.focus(); }
-      }
     } else if (act === "toggle-reply") {
       ui.replyOpen = ui.replyOpen === id ? "" : id;
-      const it = DB.items.find((x) => x.id === r.id);
-      if (it && $("#followup-wrap")) {
-        ui.followupOpen[it.id] = true;
-        $("#followup-wrap").innerHTML = followupSection(it);
-        if (ui.replyOpen) $(`[data-reply-form="${CSS.escape(id)}"] input`)?.focus();
-      }
+      render();
+      if (ui.replyOpen) $(`[data-reply-form="${CSS.escape(id)}"] input`)?.focus();
     } else if (act === "ai-brief") {
       requireApiKey((k) => runAiBrief(id, k));
     } else if (act === "gen-origin") {
@@ -1219,11 +1448,11 @@
     } else if (act === "open-add") {
       openAdd(el.dataset.name || "");
     } else if (act === "reset") {
-      if (!confirm("重置后，收藏、理解度、追问和你写的比方都会恢复初始状态，确定吗？")) return;
+      if (!confirm("重置后，点赞、点踩、收藏、理解度、追问和你写的比方都会恢复为 0 赞初始状态，确定吗？")) return;
       localStorage.removeItem(DB_KEY); localStorage.removeItem(USER_KEY);
       USER = defaultUser(); DB = buildSeed(); saveDB(); saveUser();
       for (const k in randState) delete randState[k];
-      ui.meFilter = "all"; location.hash = "#/"; render(); toast("已重置演示数据");
+      ui.meFilter = "all"; location.hash = "#/"; render(); toast("已重置为 0 赞初始状态");
     }
   });
 
@@ -1256,39 +1485,51 @@
     if (f.id === "answer-form") {
       e.preventDefault();
       const ta = $("#answer-text"); const text = ta.value.trim();
-      if (text.length < 6) return toast("再多写几个字吧，至少 6 个字");
+      if (text.length < 8) return toast("再多写几个字吧，至少 8 个字");
       const it = DB.items.find((x) => x.id === f.dataset.item); if (!it) return;
-      if (ui.composeMode === "question") {
-        if (!Array.isArray(it.followups)) it.followups = [];
-        it.followups.push({ id: uid("fq"), text, author: fmtHandle(USER.handle), mine: true, aiReply: "", replies: [], createdAt: Date.now() });
-        ui.followupOpen[it.id] = true;
-        saveDB(); render(); toast("追问已发布至「延伸追问」");
-      } else {
-        const a = { id: uid("u"), text, isAI: false, mine: true, author: fmtHandle(USER.handle), likes: [], createdAt: Date.now() };
-        it.answers.push(a); saveDB();
-        const st = randState[it.id];
-        if (st) { st.hist = st.hist.slice(0, st.idx + 1); st.hist.push(a.id); st.idx = st.hist.length - 1; }
-        render(); toast("比方已发布，并同步收录至「我的」");
-      }
+      const a = { id: uid("u"), text, isAI: false, mine: true, author: fmtHandle(USER.handle), likes: [], critiques: [], questions: [], createdAt: Date.now() };
+      it.answers.push(a); saveDB();
+      const st = randState[it.id];
+      if (st) { st.hist = st.hist.slice(0, st.idx + 1); st.hist.push(a.id); st.idx = st.hist.length - 1; }
+      render(); toast("比方已发布，并同步收录至「我的」");
+    } else if (f.dataset.askCard) {
+      e.preventDefault();
+      const ansId = f.dataset.askCard;
+      const inp = f.querySelector("input[name='qText']");
+      const text = inp?.value.trim() || "";
+      if (text.length < 4) return toast("追问内容再具体一点吧");
+      const found = findAnswer(ansId); if (!found) return;
+      if (!Array.isArray(found.a.questions)) found.a.questions = [];
+      found.a.questions.push({ id: uid("aq"), text, author: fmtHandle(USER.handle), mine: true, aiReply: "", replies: [], createdAt: Date.now() });
+      ui.cardQOpen[ansId] = true;
+      saveDB(); render(); toast("已在该比方下发布追问");
+    } else if (f.dataset.askConcept) {
+      e.preventDefault();
+      const itemId = f.dataset.askConcept;
+      const inp = f.querySelector("input[name='qText']");
+      const text = inp?.value.trim() || "";
+      if (text.length < 4) return toast("追问内容再具体一点吧");
+      const it = DB.items.find((x) => x.id === itemId); if (!it) return;
+      if (!Array.isArray(it.followups)) it.followups = [];
+      it.followups.push({ id: uid("cq"), text, author: fmtHandle(USER.handle), mine: true, aiReply: "", replies: [], createdAt: Date.now() });
+      ui.originOpen[itemId] = true;
+      ui.conceptQOpen[itemId] = true;
+      saveDB(); render(); toast("已在顶部溯源区发布概念追问");
     } else if (f.dataset.replyForm) {
       e.preventDefault();
       const qId = f.dataset.replyForm;
       const inp = f.querySelector("input[name='replyText']");
       const text = inp?.value.trim() || "";
       if (!text) return;
-      const it = DB.items.find((x) => x.id === f.dataset.item); if (!it) return;
-      const q = (it.followups || []).find((x) => x.id === qId); if (!q) return;
-      if (!Array.isArray(q.replies)) q.replies = [];
-      q.replies.push({ id: uid("fr"), text, author: fmtHandle(USER.handle), createdAt: Date.now() });
+      const found = findQuestion(qId); if (!found) return;
+      if (!Array.isArray(found.q.replies)) found.q.replies = [];
+      found.q.replies.push({ id: uid("fr"), text, author: fmtHandle(USER.handle), createdAt: Date.now() });
       ui.replyOpen = "";
-      ui.followupOpen[it.id] = true;
-      saveDB();
-      if ($("#followup-wrap")) $("#followup-wrap").innerHTML = followupSection(it);
-      toast("已回复");
+      saveDB(); render(); toast("已回复");
     }
   });
 
-  // ------------------------- 管理员新增（含 origin 与 related） -------------------------
+  // ------------------------- 管理员新增（含 4 点溯源与 0 赞起步） -------------------------
   const addDialog = $("#add-dialog");
   function addStatus(msg, kind) {
     const box = $("#add-status");
@@ -1323,20 +1564,26 @@
     }
     return v;
   }
-  function createItem(name, catId, def, aiTexts, originObj = null, relatedIds = []) {
+
+  function createItem(name, catId, def, aiTexts, originObj = null, relatedIds = [], wikiTitle = "") {
     const id = uid("i"); const now = Date.now();
     const item = {
       id, cat: catId, name, def,
+      wiki: wikiTitle, baike: wikiTitle,
       origin: originObj,
       related: relatedIds,
       followups: [],
       createdAt: now,
-      answers: aiTexts.map((t, i) => ({ id: `${id}-ai${i + 1}`, text: t, isAI: true, author: "AI", likes: [], createdAt: now }))
+      answers: aiTexts.map((t, i) => ({
+        id: `${id}-ai${i + 1}`, text: t, isAI: true, author: "AI",
+        likes: [], critiques: [], questions: [], createdAt: now
+      }))
     };
     DB.items.push(item); saveDB();
     addDialog.close(); location.hash = `#/i/${encodeURIComponent(id)}`;
-    toast(`已新增「${name}」`);
+    toast(`已新增「${name}」（初始 0 赞）`);
   }
+
   function precheck() {
     const name = $("#add-name").value.trim();
     if (!name) { addStatus("先填名称", "warn"); return null; }
@@ -1368,11 +1615,13 @@
   "isValid": true,
   "rejectReason": "",
   "category": "",
+  "wikiTitle": "用于百科搜索的标准词条名",
   "definition": "",
   "origin": {
-    "source": "出处与变体（提出者/年代与关键思想变体）",
-    "conflict": "核心矛盾（A vs B 的底层张力）",
-    "pitfall": "常见误区（界定概念边界，防止泛化误用）"
+    "source": "出处与演进（提出者/年代与关键变体）",
+    "conflict": "核心矛盾（底层张力）",
+    "mechanism": "解法与底层机制（重点讲清楚怎么解决或凭什么成立）",
+    "pitfall": "常见误区（界定边界，防止泛化误用）"
   },
   "relatedIds": ["", ""],
   "metaphors": ["", "", "", "", ""]
@@ -1381,15 +1630,15 @@
 1. 若输入不是有解释价值的学科概念/定律/效应/科学或哲学问题，isValid=false，用一句温和的话填 rejectReason。
 2. ${catHint}
 3. definition：30 字以内大白话，一针见血，不掉书袋。
-4. origin：三项合计严格控制在 150 字以内，学术准确、零废话。
-5. relatedIds：从现有概念列表 [${existingList}] 中挑 2 个最相关的 id 填入数组。
-6. metaphors：5 条具体生活/工作场景比喻，口语自然、长短有致（25~110字），禁止用“就像”“好比”“如同”开头。`;
-    $("#add-ai-btn").disabled = true; addStatus("🤖 AI 正在生成定义、溯源解析与 5 条比方…");
+4. origin：四项合计控制在 260 字以内，尤其是 mechanism 必须把解决方案或物理/数学/制度机制讲清楚，零废话。
+5. relatedIds：从现有概念列表 [${existingList}] 中挑 2 个最相关的 id。
+6. metaphors：5 条具体生活/工作场景比喻，口语自然、长短有致（25~110字），禁止用“就像”“好比”“如同”开头，读起来不能暴露是 AI 写的。`;
+    $("#add-ai-btn").disabled = true; addStatus("🤖 AI 正在生成定义、四点溯源与 5 条 0 赞比方…");
     try {
       const res = await fetch("https://api.deepseek.com/chat/completions", {
         method: "POST",
         headers: { "Content-Type": "application/json", "Authorization": `Bearer ${key}` },
-        body: JSON.stringify({ model: "deepseek-chat", response_format: { type: "json_object" }, temperature: 0.8,
+        body: JSON.stringify({ model: "deepseek-chat", response_format: { type: "json_object" }, temperature: 0.85,
           messages: [{ role: "system", content: system }, { role: "user", content: `概念/问题：「${name}」` }] })
       });
       if (!res.ok) throw new Error(`请求失败 (${res.status})`);
@@ -1400,12 +1649,13 @@
       if (!texts.length) throw new Error("AI 没有返回比方");
       const def = $("#add-def").value.trim() || String(out.definition || "").trim().slice(0, 50);
       const o = out.origin && typeof out.origin === "object" ? {
-        source: String(out.origin.source || "").trim().slice(0, 60),
-        conflict: String(out.origin.conflict || "").trim().slice(0, 55),
-        pitfall: String(out.origin.pitfall || "").trim().slice(0, 60)
+        source: String(out.origin.source || "").trim().slice(0, 80),
+        conflict: String(out.origin.conflict || "").trim().slice(0, 70),
+        mechanism: String(out.origin.mechanism || "").trim().slice(0, 120),
+        pitfall: String(out.origin.pitfall || "").trim().slice(0, 75)
       } : null;
       const rel = (Array.isArray(out.relatedIds) ? out.relatedIds : []).filter((rid) => DB.items.some((x) => x.id === rid)).slice(0, 3);
-      createItem(name, resolveCat(out.category), def, texts, o, rel);
+      createItem(name, resolveCat(out.category), def, texts, o, rel, String(out.wikiTitle || "").trim());
     } catch (err) {
       addStatus(`生成失败：${err.message}。可以稍后重试，或改用「手动新增」。`, "err");
     } finally {
@@ -1417,7 +1667,7 @@
   let lastPage = "";
   window.addEventListener("hashchange", () => {
     const r = route(); const key = r.page + ":" + (r.id || "");
-    if (key !== lastPage) { ui.catQuery = ""; ui.replyOpen = ""; ui.composeMode = "metaphor"; window.scrollTo(0, 0); }
+    if (key !== lastPage) { ui.catQuery = ""; ui.replyOpen = ""; window.scrollTo(0, 0); }
     lastPage = key; render();
   });
   render();
