@@ -71,33 +71,33 @@
   <div id="toast" role="status" aria-live="polite"
     class="hidden fixed top-5 left-1/2 -translate-x-1/2 z-50 w-[90vw] max-w-sm px-4 py-2.5 rounded-2xl bg-[#1C1B18] text-[#F7F6F2] text-xs text-center shadow-2xl pointer-events-none"></div>
 
-  <!-- 点踩 / 边界挑刺 / 举报合一弹窗 -->
+  <!-- 点踩弹窗（极简：直接写理由 + 可选匿名） -->
   <dialog id="downvote-dialog" closedby="any" aria-labelledby="dv-title">
     <form id="downvote-form" class="bg-[#F7F6F2] border border-[#DCD8CE] rounded-3xl shadow-2xl p-5 sm:p-6 space-y-4 text-left">
       <div class="flex items-start justify-between gap-3">
         <div>
-          <h2 id="dv-title" class="font-ed text-lg font-bold">👎 点踩 / 指出边界漏洞</h2>
-          <p class="text-xs text-[#6E6A61] mt-0.5">踩数不公开展示，仅降低该条排序；填写的具体漏洞将折叠附在卡片下方供读者参考。</p>
+          <h2 id="dv-title" class="font-ed text-lg font-bold">👎 点踩</h2>
+          <p class="text-xs text-[#6E6A61] mt-0.5">踩数不公开；如果写了理由，会折叠显示在卡片下方。</p>
         </div>
         <button type="button" data-close-dv class="w-8 h-8 rounded-xl bg-[#EFECE6] text-lg leading-none shrink-0" aria-label="关闭">&times;</button>
       </div>
 
-      <div class="space-y-2">
-        <span class="block text-xs font-medium text-[#44403C]">选择原因（必选）</span>
-        <div id="dv-tags" class="flex flex-wrap gap-2" role="radiogroup" aria-label="点踩原因"></div>
-      </div>
-
-      <label id="dv-reason-wrap" class="block">
-        <span class="block text-xs font-medium text-[#44403C] mb-1.5">一句话指出漏洞或适用边界 <span class="text-[#9A958C] font-normal">（选填，折叠公开）</span></span>
-        <textarea id="dv-reason" rows="2" maxlength="140" placeholder="例如：这个比方漏掉了逆向选择，只解释了静态损耗…"
+      <label class="block">
+        <span class="sr-only">点踩理由（选填）</span>
+        <textarea id="dv-reason" rows="3" maxlength="200" placeholder="写下你想说的（选填，不写也能直接踩）…"
           class="w-full bg-[#FCFBF9] border border-[#D4CFC3] rounded-xl px-3.5 py-2.5 leading-relaxed focus:outline-none focus:border-[#1C1B18]"></textarea>
       </label>
 
+      <label class="inline-flex items-center gap-2 text-xs text-[#44403C] cursor-pointer select-none">
+        <input id="dv-anon" type="checkbox" checked class="w-4 h-4 accent-[#1C1B18]">
+        <span>匿名</span>
+      </label>
+
       <div class="flex items-center justify-between gap-2 pt-1">
-        <button type="button" id="dv-remove-btn" class="hidden text-xs text-[#E11D48] underline">取消我的点踩</button>
+        <button type="button" id="dv-remove-btn" class="hidden text-xs text-[#E11D48] underline">取消点踩</button>
         <div class="flex items-center gap-2 ml-auto">
           <button type="button" data-close-dv class="text-xs px-4 py-2 rounded-xl border border-[#D4CFC3] bg-[#FCFBF9]">取消</button>
-          <button type="submit" class="text-xs px-4 py-2 rounded-xl bg-[#1C1B18] text-[#F7F6F2] font-medium">确认提交</button>
+          <button type="submit" class="text-xs px-4 py-2 rounded-xl bg-[#1C1B18] text-[#F7F6F2] font-medium">确认</button>
         </div>
       </div>
     </form>
@@ -176,20 +176,18 @@
   const DAY = 864e5;
   const RECENT_DAYS = 30;
 
-  const DV_TAGS = [
-    { id: "flaw", label: "类比失真 / 偷换概念" },
-    { id: "shallow", label: "没讲清核心机制" },
-    { id: "confusing", label: "太绕不好懂" },
-    { id: "spam", label: "离题 / 垃圾举报" }
-  ];
-  const dvTagLabel = (id) => DV_TAGS.find((t) => t.id === id)?.label || "边界提醒";
-
-  // ------------------------- 种子数据（全员 0 赞起步） -------------------------
+  // ------------------------- 种子数据（10 大学科，全员 0 赞起步） -------------------------
   const SEED_CATS = [
     { id: "philo", name: "哲学", desc: "身份、知识与“到底是什么”" },
     { id: "psych", name: "心理学", desc: "大脑的盲区与偏见" },
     { id: "sci", name: "科学", desc: "信息、测量与宇宙的规矩" },
-    { id: "soc", name: "社会学", desc: "人群、规则与博弈" }
+    { id: "soc", name: "社会学", desc: "人群、规则与博弈" },
+    { id: "econ", name: "经济学", desc: "交易、激励与看不见的手" },
+    { id: "cs", name: "计算机与 AI", desc: "算法、网络与系统逻辑" },
+    { id: "math", name: "数学与概率", desc: "反直觉的数字规律" },
+    { id: "bio", name: "生物与医学", desc: "演化、基因与人体机制" },
+    { id: "law", name: "法学与制度", desc: "规则、程序与边界" },
+    { id: "fin", name: "金融与投资", desc: "风险、杠杆与周期" }
   ];
 
   // ans: [比方正文, 是否AI, 作者代号(不公开在卡片上), 初始折叠挑刺数组(可选), 初始追问数组(可选)]
@@ -211,7 +209,7 @@
         [
           "人体细胞几年就换掉一大半，所以我跟前任说“我已经不是以前那个人了”，她回“那你把以前借我的钱还我”。",
           false, "@不想还钱的老李",
-          [{ id: "cr-seed-1", tag: "flaw", reason: "中枢神经元和心肌细胞终生几乎不分裂替换，所以生物学上大脑硬件并没有全换过。", seedNote: true }],
+          [{ id: "cr-seed-1", reason: "中枢神经元和心肌细胞终生几乎不分裂替换，所以生物学上大脑硬件并没有全换过。", author: "匿名", seedNote: true }],
           [{ id: "fq-th-a1", text: "如果未来脑机接口把神经元也逐个替换成硅芯片，这笔债法律上还用还吗？", author: "@法学旁听生", aiReply: "只要意识记忆链条与社会法律人格连续未中断，债权债务关系依然延续，载体材质不影响民事主体同一性。", replies: [] }]
         ],
         ["楼下那家开了二十年的老面馆，老板换了两任，厨子换了三个，招牌都重新喷过漆，街坊还是说“去老王家吃面”——早就没人姓王了。", true, "AI"],
@@ -400,7 +398,7 @@
         [
           "殖民时期为了消灭眼镜蛇，政府悬赏死蛇。结果大家开始养蛇换钱；悬赏一取消，养殖户把蛇全放了，街上的蛇比原来还多。",
           false, "@野生经济史官",
-          [{ id: "cr-seed-2", tag: "flaw", reason: "这更偏向激励反向制造恶果（眼镜蛇效应），严格讲古德哈特定律还包含无恶意下的统计相关性自然崩溃。", seedNote: true }]
+          [{ id: "cr-seed-2", reason: "这更偏向激励反向制造恶果（眼镜蛇效应），严格讲古德哈特定律还包含无恶意下的统计相关性自然崩溃。", author: "匿名", seedNote: true }]
         ],
         ["为了让孩子运动，我规定每天挥拍 500 下才能看电视，还在拍柄装了计数器。第三天推门一看，他瘫在沙发上两根手指抖拍子，计数 800，汗一滴没流。", false, "@被娃反杀的老张"],
         ["用代码行数考核程序员，一行能写完的逻辑全拆成五十行，系统越写越慢，周报越来越好看。", true, "AI"],
@@ -446,6 +444,342 @@
         ["没有法官的狼人杀，连传递手势的中间人都可能是狼，好人得靠一套没法伪造的办法才能对齐口供。", true, "AI"],
         ["装修时我在外地，跟工长、水电工、设计师分别打电话，每人转述的“业主要求”都不一样，最后插座位置是三个版本的平均值。", false, "@异地装修受害者"]
       ]
+    },
+
+    // ==================== 经济学 ====================
+    {
+      id: "lemon", cat: "econ", name: "柠檬市场", wiki: "柠檬市场",
+      def: "买家分不清好货次货时，只肯出平均价，结果好货全被逼走，满街只剩烂货。",
+      origin: {
+        source: "乔治·阿克洛夫1970年发表《柠檬市场》论文（美国俚语称次品二手车为“柠檬”），获2001年诺贝尔经济学奖。",
+        conflict: "买卖双方信息严重不对称时，买家压价自保的理性行为反而把优质卖家彻底挤出市场（逆向选择）。",
+        mechanism: "破局机制：① 信号传递（品牌声誉、长期质保、七天无理由退货）；② 第三方权威认证与检测（二手车查博士、体检报告）；③ 平台托管押金与信用评分体系，把隐蔽信息显性化。",
+        pitfall: "并非“便宜没好货”，而是“在无法验货的市场里，愿意低价卖给你的大概率是次品”。"
+      },
+      related: ["gresham", "goodhart", "nash"],
+      followups: [],
+      ans: [
+        ["二手车市场里好车值10万、泡水车值4万。你看不出来，只敢出7万。好车车主一听亏3万直接开走不卖了，泡水车车主笑开花——最后留在市场里的全是泡水车。", true, "AI"],
+        ["相亲市场上要是谁都能吹自己年薪百万还不查流水，真正老实攒钱的人嫌解释太累干脆退出，最后只剩嘴最甜的骗子在场子里互刷。", false, "@相亲退坑选手"],
+        ["公司给所有员工发完全一样的死工资还不看产出，干活最利索的人觉得亏了跳槽走人，留下的全是摸鱼高手。", true, "AI"],
+        ["菜市场不让挑拣的盲盒草莓，卖8块一斤你觉得划算，买回家打开一看底下全是烂的——因为好草莓摊主早单挑出来卖30一斤了。", false, "@早市买菜老王"]
+      ]
+    },
+    {
+      id: "comp_adv", cat: "econ", name: "比较优势", wiki: "比较优势",
+      def: "哪怕你样样都比别人强，也该只干你领先最多的那一件，把剩下的外包出去。",
+      origin: {
+        source: "大卫·李嘉图1817年在《政治经济学及赋税原理》中提出，是国际贸易与社会分工的基石。",
+        conflict: "直觉以为“样样更强就该全自己干”（绝对优势），但时间资源有限，自己干低回报事会损失更高收益（机会成本）。",
+        mechanism: "核心在于比较各自内部的机会成本比率：只要双方在两件事上的相对效率比不同，各自专攻机会成本最低的那项再自由交换，双方总产出必然同时增加。",
+        pitfall: "静态比较优势不等于永远锁死在低端分工；动态视角下还得考虑产业升级与供应链安全。"
+      },
+      related: ["sunk", "lemon", "nash"],
+      followups: [],
+      ans: [
+        ["律所合伙人打字速度其实比实习生还快一倍，但他一小时咨询费收3000块，自己坐那儿打字等于每小时白扔2900块。", true, "AI"],
+        ["我做饭比外卖快、拖地也比保洁干净，但周末一共就两天，我把时间省下来接个私活赚的钱够请三次保洁。", false, "@算账型打工人"],
+        ["姚明刷墙肯定比普通油漆工刷得又快又高，但他不该去当油漆工，因为同样两小时他打场球挣的钱够雇一百个油漆工。", true, "AI"],
+        ["厨房里大厨切葱其实比配菜小哥利索，可灶台火不等人，让大厨专心颠勺、小哥切葱，整桌菜才能同时上齐。", false, "@后厨学徒"]
+      ]
+    },
+    {
+      id: "gresham", cat: "econ", name: "劣币驱逐良币", wiki: "格雷欣法则", baike: "格雷欣法则",
+      def: "当好钱和掺水钱在市场上被强行规定等价时，大家会把好钱藏起来，专花烂钱。",
+      origin: {
+        source: "16世纪英国金融家托马斯·格雷欣总结金属货币流通现象，称为“格雷欣法则”。",
+        conflict: "法定名义面值强行拉平，与两种物品真实内在价值存在落差之间的套利驱动。",
+        mechanism: "前提是“法定等价流通”：理性人会囤积或熔毁足金足银的良币，只把剪边掺铜的劣币花出去。破局靠打破强制等价——允许按质论价、自由浮动汇率或建立透明分级淘汰机制。",
+        pitfall: "前提常被遗漏：如果没有“强行等价”，在自由挑拣的市场里其实是“良币驱逐劣币”（大家拒收假币）。"
+      },
+      related: ["lemon", "goodhart"],
+      followups: [],
+      ans: [
+        ["钱包里同时有一张崭新连号百元钞和一张快撕成两半的旧钞，去楼下买早点时你下意识递出去的一定是那张烂的。", false, "@收银台常客"],
+        ["短视频平台如果不管真假只按播放量给钱，花一个月拍纪录片的博主饿死，五分钟AI洗稿造谣的号赚麻了，最后首页全是标题党。", true, "AI"],
+        ["公用雨伞架上放了十把伞，有结实的好伞也有骨架歪掉的破伞，不出三天好伞全被人拿回家私藏了，架子上永远只剩那几把破伞在流通。", true, "AI"],
+        ["以前食堂打饭同样十块钱，有人偷工减料换便宜油也没人查，老实买好油的窗口反倒因为成本高先倒闭了。", false, "@干饭观察员"]
+      ]
+    },
+
+    // ==================== 计算机与 AI ====================
+    {
+      id: "overfit", cat: "cs", name: "过拟合", wiki: "过拟合",
+      def: "把模拟卷连印刷墨点都背得滚瓜烂熟，一上真考场换个数字全不会。",
+      origin: {
+        source: "统计学习与机器学习核心概念，对应“偏差-方差权衡”（Bias-Variance Tradeoff）中的高方差陷阱。",
+        conflict: "模型在训练集上追求零误差，把偶然噪声也当成了普遍规律，导致对新数据泛化能力崩溃。",
+        mechanism: "核心解法：① 留出独立验证集/交叉验证早停（Early Stopping）；② 正则化（L1/L2、Dropout）强行限制模型复杂度，惩罚死记硬背；③ 增加多样化真实训练数据与数据增强。",
+        pitfall: "不是训练准确率越高模型就越好；训练误差极低而测试误差飙升，才是过拟合的典型警报。"
+      },
+      related: ["goodhart", "occam", "bayes"],
+      followups: [],
+      ans: [
+        ["考驾照科目一没看交规，光靠刷题库背“选最长的那项、看到‘迅速’就打叉”，结果上路看见真交警手势大脑直接蓝屏。", false, "@科一98分选手"],
+        ["给AI看了一千张雪地里的哈士奇照片，它测试准确率100%，直到你给它看一张草地上的哈士奇——它判成了猫，因为它背的是“背景有雪=哈士奇”。", true, "AI"],
+        ["孩子背会了“小明有3个苹果吃掉1个剩2个”，老师把题目改成“小红有3个梨吃掉1个”，娃直接哭了说没学过梨。", true, "AI"],
+        ["炒股软件拿过去十年K线反复调出八十个参数，回测年化收益率300%，真金白银实盘跑一个月亏掉一半。", false, "@量化踩坑人"]
+      ]
+    },
+    {
+      id: "tcp_hs", cat: "cs", name: "TCP 三次握手", wiki: "传输控制协议", baike: "三次握手",
+      def: "发正事之前先对三句暗号，确认“我说你听得见，你说我也听得见”。",
+      origin: {
+        source: "温顿·瑟夫与鲍勃·卡恩1974年设计TCP协议并在RFC 793确立，用于在不可靠IP网络上建立可靠双向连接。",
+        conflict: "网络数据包可能延迟、丢失或乱序，双方如何在发正式数据前同步彼此的收发能力与初始序列号。",
+        mechanism: "三步缺一不可：① 客户端发SYN（我能发）；② 服务端回SYN+ACK（我收到了，我也能发）；③ 客户端再回ACK（我确认你也收到且能发）。两次不够是因为服务端无法确认自己的回复客户端收没收到，容易因历史迟到包白白浪费连接资源。",
+        pitfall: "不是为了“防黑客加密”（那是TLS握手的事），三次握手只解决双向信道畅通与序列号同步。"
+      },
+      related: ["byzantine", "shannon"],
+      followups: [],
+      ans: [
+        ["打电话信号不好时：\nA：“喂，听得到吗？”（第一次）\nB：“听得到，你听得到我吗？”（第二次）\nA：“我也听得到，那说正事！”（第三次）", true, "AI"],
+        ["微信群里发了个重要通知，怕对面没看见：我发“在吗”，对方回“在，你说”，我回“好，那我发文件了”。少第三步的话，对方永远不知道我有没有看到他回的“在”。", false, "@社畜沟通日常"],
+        ["对讲机调频测试：甲喊“洞幺洞幺收到请回答”，乙回“洞两收到，洞幺能听清吗”，甲回“清楚，开始行动”。", true, "AI"],
+        ["跨国寄重要合同前先互发两封测试邮件确认双方都没进垃圾箱，收到确认回执才敢把正本发出去。", false, "@外贸打工人"]
+      ]
+    },
+    {
+      id: "deadlock", cat: "cs", name: "死锁", wiki: "死锁",
+      def: "两个人各攥着对方必须用到的半把剪刀，谁也不肯先松手，最后一起干耗到天亮。",
+      origin: {
+        source: "迪杰斯特拉与科夫曼等人在20世纪60–70年代操作系统并发研究中确立了死锁的四个必要条件。",
+        conflict: "多个并发任务各自占用不可抢占的独占资源，又互相等待对方释放下一步所需资源，形成循环等待。",
+        mechanism: "破坏四个必要条件之一即可破局：① 规定全局统一的加锁顺序（打破循环等待，最常用）；② 设超时自动回滚释放（数据库死锁检测与牺牲事务）；③ 一次性申请全部所需资源。",
+        pitfall: "死锁不是“程序卡慢”，而是逻辑上永久零进展；就算把CPU升级快一百倍，死锁依然一动不动。"
+      },
+      related: ["nash", "byzantine"],
+      followups: [],
+      ans: [
+        ["窄胡同里两辆车顶头开进来，左边司机说“你倒出去我就过”，右边说“你先倒”，两脚都不离油门，直接堵到下班。", true, "AI"],
+        ["找工作时HR说“我们只要有两年经验的”，我问“那没工作哪来的两年经验”，HR说“那你得先找份工作攒经验”。", false, "@应届生破防瞬间"],
+        ["财务说“必须先拿老板签字才给报销”，老板说“必须先让财务核完单子我才签字”，我举着一叠发票在走廊里原地站成雕塑。", false, "@行政跑腿小王"],
+        ["两只手同时想把手机和钥匙都塞进同一个小兜里，谁也不让路，结果全卡在兜口进不去。", true, "AI"]
+      ]
+    },
+
+    // ==================== 数学与概率 ====================
+    {
+      id: "bayes", cat: "math", name: "贝叶斯定理", wiki: "贝叶斯定理",
+      def: "看到新证据别急着下结论，得把这件事原本有多罕见也一起算进去。",
+      origin: {
+        source: "英国牧师兼数学家托马斯·贝叶斯1763年遗稿发表，后由拉普拉斯完善为现代概率推理核心公式。",
+        conflict: "人类直觉只盯住眼前检测准确率（似然度），却本能忽略底盘里原本的发病率或发生率（先验概率）。",
+        mechanism: "核心公式 P(A|B) = P(B|A)·P(A) / P(B)：用“旧经验（先验）”乘以“新证据支持度（似然比）”，动态更新出“新判断（后验）”。罕见病哪怕99%准确率的试纸测出阳性，由于健康基数极庞大，误报人数仍可能远超真病人，必须复查叠加证据。",
+        pitfall: "把“得病时测出阳性的概率”直接等同于“测出阳性时真的得病的概率”，是典型的条件概率倒置谬误。"
+      },
+      related: ["survivor", "occam", "monty_hall"],
+      followups: [],
+      ans: [
+        ["体检软件说一种百万分之一的罕见病查出准确率99%，你测出阳性吓得腿软。但100万人里真得病的只有1个，99%准确率意味着会误报1万个健康人——你真正得病的概率其实只有万分之一。", true, "AI"],
+        ["楼下突然传来一声巨响，你先想“是不是外卖箱掉了”，而不是“是不是陨石砸中我家小区”——因为你心里早就悄悄乘上了陨石极低的先验概率。", false, "@爱算账的理科生"],
+        ["朋友圈一个平时从来不发广告的老同学突然发了个理财链接，你第一反应不是“他发财了”，而是“他号被盗了”。", true, "AI"],
+        ["班里平时考倒数第一的同学这次突然考了满分，老师第一反应查监控而不是夸他开窍，这就是活生生的贝叶斯更新。", false, "@教务处老张"]
+      ]
+    },
+    {
+      id: "monty_hall", cat: "math", name: "三门问题", wiki: "蒙提霍尔问题", baike: "三门问题",
+      def: "主持人帮你排除掉一扇错门后，剩下两扇门并不是五五开，换门赢面翻倍。",
+      origin: {
+        source: "1975年统计学家塞尔文提出，1990年玛丽莲·沃斯·莎凡特在专栏作答引发上万名读者（含数百名博士）激烈论战。",
+        conflict: "直觉以为“剩两扇门肯定各50%”，却忽略了主持人是“知情且刻意避开大奖”才打开那扇空门的。",
+        mechanism: "信息转移机制：你最初选中的概率固定是 1/3，剩下两扇门合起来占 2/3；知情主持人排除掉其中必空的一扇后，原本分散在两扇门里的 2/3 概率全部浓缩到了剩下的那一扇上，所以换门胜率=2/3。",
+        pitfall: "前提是主持人“必须知道答案且绝不打开大奖门”；如果主持人自己也不知道、瞎蒙开出一扇恰好是空的，那剩两扇才真是 50/50。"
+      },
+      related: ["bayes", "simpson", "survivor"],
+      followups: [],
+      ans: [
+        ["把3扇门想象成100扇门：你先瞎蒙选了1号门（中奖率1%），知情的主持人一口气打开了其余98扇全是空的门，只留下73号门没开——这时候你还坚持1号门不换吗？", true, "AI"],
+        ["你猜中大奖的概率一开始就锁死在1/3了；只要你第一把猜错了（2/3的概率），主持人就等于被迫替你把唯一的正确答案用排除法指了出来。", false, "@概率论补考过关"],
+        ["期末老师划重点：全书100页你先随便押1页，老师看完你的押题后把剩下99页里不考的98页全划掉了，剩那1页几乎就是原题。", true, "AI"],
+        ["别把主持人当路人，他是个拿着答案的裁判，他避开的那扇门其实是在用行动替你过滤噪音。", false, "@桌游老油条"]
+      ]
+    },
+    {
+      id: "simpson", cat: "math", name: "辛普森悖论", wiki: "辛普森悖论",
+      def: "拆开看每一组都是甲赢，合起来算总账居然变成了乙赢。",
+      origin: {
+        source: "英国统计学家爱德华·辛普森1951年正式描述，最著名真实案例是1973年加州大学伯克利分校研究生录取性别偏见调查。",
+        conflict: "分组样本权重悬殊时，被隐藏的“混杂变量”（如申请院系难度、病情轻重）在合并加权平均后会彻底逆转整体趋势。",
+        mechanism: "破局机制：不能盲目看总表，也不能盲目细分；必须画因果图识别混杂变量——如果变量影响分组分配（如女生集中报考低录取率院系），就应看分层数据；若变量是结果中介，则应看合并数据。",
+        pitfall: "不是数学算错了，而是“加权平均”被极度不均的分母权重带偏了，看报表绝不能只盯合并总比率。"
+      },
+      related: ["survivor", "bayes", "goodhart"],
+      followups: [],
+      ans: [
+        ["甲医院不管轻症还是重症治愈率都比乙医院高，但汇总一看乙医院总治愈率更高——因为全市90%的危重病人都转去了甲医院，乙医院接的全是感冒发烧。", true, "AI"],
+        ["我打游戏不管顺风局还是逆风局胜率都比哥们高，可赛季总胜率他比我高——因为他只跟大神开黑打顺风局，我天天单排撞逆风局。", false, "@单排受苦人"],
+        ["两家奶茶店卖大杯和小杯，A店大杯好评率和小杯好评率都完胜B店，但综合好评率B店高，因为B店卖出的全是好评率最高的大杯。", true, "AI"],
+        ["当年伯克利被起诉歧视女生，一查每个学院女生录取率反而比男生略高，只是女生大多扎堆报了录取率极低的文学院，男生多报了扩招的工学院。", false, "@统计学课代表"]
+      ]
+    },
+
+    // ==================== 生物与医学 ====================
+    {
+      id: "cytokine", cat: "bio", name: "免疫风暴", wiki: "细胞因子风暴", baike: "细胞因子风暴",
+      def: "为了消灭潜进屋里的几个小偷，保安队直接往自家客厅扔了十颗手榴弹。",
+      origin: {
+        source: "1993年首次用于描述移植物抗宿主病，在1918年大流感、SARS及新冠重症机制研究中被广泛认知。",
+        conflict: "免疫系统清除病原体的正反馈放大机制失去刹车，过量炎症因子转而无差别摧毁自身肺泡与血管内皮。",
+        mechanism: "临床干预逻辑：不能一味“增强免疫力”，重症窗口期反而需要用糖皮质激素（如地塞米松）或特定白介素受体拮抗剂给失控的免疫正反馈踩刹车，防止多器官衰竭。",
+        pitfall: "并非“免疫力越强越安全”；青壮年免疫反应极猛，反而可能因防御过度触发致命炎症风暴。"
+      },
+      related: ["placebo", "red_queen"],
+      followups: [],
+      ans: [
+        ["家里厨房发现两只蟑螂，你没拿拖鞋拍，而是叫来消防队往客厅狂喷高压水枪加点燃煤气罐——蟑螂确实死了，房子也塌了。", true, "AI"],
+        ["就像小区保安抓到一个翻墙偷外卖的，结果全小区保安拉响防空警报、把所有单元门焊死、见着穿黑衣服的业主就按倒，整个小区直接瘫痪。", false, "@急诊科小护士"],
+        ["服务器遭了个小流量攻击，防火墙自动触发死循环拦截规则，结果把正常用户的请求全封了，自己把CPU跑满宕机。", true, "AI"],
+        ["真正把人送进ICU的很多时候不是病毒本身有多猛，而是身体自己拉响了关不掉的最高级战备警报。", false, "@科普爱好者"]
+      ]
+    },
+    {
+      id: "placebo", cat: "bio", name: "安慰剂效应", wiki: "安慰剂效应",
+      def: "明明吃的是淀粉片，但只要你深信它是神药，大脑自己就能分泌止痛物质把症状压下去。",
+      origin: {
+        source: "1955年麻醉学家亨利·比彻发表《强大的安慰剂》，直接推动现代医学确立“随机双盲对照试验”（RCT）金标准。",
+        conflict: "主观预期信念引发的真实神经生化调节（内啡肽、多巴胺释放），与药物分子本身药理疗效混在一起难分彼此。",
+        mechanism: "现代药物验证解法：必须设“双盲安慰剂对照组”——医生和患者都不知道谁吃真药谁吃淀粉片，只有真药组疗效在统计学上显著压过安慰剂组，才证明药真有效。",
+        pitfall: "安慰剂能真实缓解疼痛、焦虑等主观神经症状，但绝不能杀灭细菌或缩小恶性肿瘤，别拿它替代正规治疗。"
+      },
+      related: ["observer", "cytokine", "bayes"],
+      followups: [],
+      ans: [
+        ["小时候摔破膝盖疼得嗷嗷哭，奶奶吹两口气说“吹吹就不疼了”，你居然真的觉得没那么痛了——奶奶的嘴里没有麻醉剂，是你大脑信了之后自己开了止痛阀。", false, "@被奶奶哄大的"],
+        ["电梯里的“关门键”其实很多大楼早就断电没接线路了，但乘客猛按三下心里就踏实了，觉得电梯果然关得快了一点。", true, "AI"],
+        ["花两千块买的保健品和两块钱的维生素C成分一模一样，但吃两千块那瓶时你每天早睡早起多喝水，感觉精神确实好多了。", true, "AI"],
+        ["刚坐到牙医诊所候诊椅上，刚才还疼得要命的智齿突然不怎么疼了，因为大脑觉得“救兵到了”。", false, "@牙科常客"]
+      ]
+    },
+    {
+      id: "red_queen", cat: "bio", name: "红皇后假说", wiki: "红皇后假说",
+      def: "你必须拼命往前奔跑，才能勉强留在原地——因为你的对手也在同步进化。",
+      origin: {
+        source: "演化生物学家利·范·瓦伦1973年提出，借用《爱丽丝镜中奇遇》里红皇后名言解释物种协同演化。",
+        conflict: "单个物种不断演化升级，但捕食者、寄生虫与竞争者也在同步变异，导致相对生存优势永远无法一劳永逸。",
+        mechanism: "生物界的应对核心是有性生殖（基因重组）：无性克隆虽繁殖快，但面对高速变异的寄生虫一死一片；有性生殖每代洗牌基因锁，强迫寄生虫每代都得重新撬锁。",
+        pitfall: "演化不是向着“完美终极形态”爬梯子，而是一场永不停歇的动态军备竞赛。"
+      },
+      related: ["nash", "cytokine", "goodhart"],
+      followups: [],
+      ans: [
+        ["猎豹跑得越来越快，羚羊为了活命也越跑越快。跑了一百万年，猎豹并没有变得更容易吃饱，只是跑得慢的那批全被淘汰了。", true, "AI"],
+        ["早年简历会用Excel就能进大厂，后来要会Python，现在还要会AI工作流。大家学得比十年前累三倍，干的还是同一份工作。", false, "@原地狂奔打工人"],
+        ["杀毒软件每天更新病毒库，黑客每天写新免杀木马，双方都在狂飙技术，结果电脑安全感跟十年前差不多。", true, "AI"],
+        ["站在向下运行的扶梯上逆行，你以为自己在拼命往上冲，其实稍微喘口气就会被直接甩回一楼。", false, "@地铁通勤族"]
+      ]
+    },
+
+    // ==================== 法学与制度 ====================
+    {
+      id: "poison_tree", cat: "law", name: "毒树之果", wiki: "毒树之果",
+      def: "如果抓证据的手段本身违法，那顺藤摸瓜查出来的铁证也一并作废。",
+      origin: {
+        source: "1920年美国最高法院“西尔弗索恩木材公司案”确立原则，1939年由法兰克福特大法官正式命名为“毒树之果”。",
+        conflict: "个案里“放走一个明知有罪的坏人”的实体痛感，与纵容公权力刑讯逼供、非法窃听导致人人自危的制度灾难之间的权衡。",
+        mechanism: "非法证据排除规则（配合三项例外防止过度僵化：① 独立来源例外——另通过合法渠道也能查到；② 必然发现例外；③ 因果链已充分稀释）。核心目标是彻底拔掉执法者违法取证的激励。",
+        pitfall: "不是为了“包庇罪犯”，而是为了锁死公权力的手——如果非法取证也能定罪，那程序法就成了一纸空文。"
+      },
+      related: ["presumption", "burden_shift", "goodhart"],
+      followups: [],
+      ans: [
+        ["如果允许警察半夜不带搜查令撬门翻出赃物照样算破大案，那以后谁还会老老实实走审批？把违法的“树”结出的“果”全扔进垃圾桶，才是倒逼执法守规矩的唯一办法。", true, "AI"],
+        ["就像足球比赛里前锋明显越位甚至手球停球后踢进一记世界波，哪怕射门再漂亮，裁判哨一响进球也必须取消——否则以后人人都会先手球再踢。", false, "@熬夜看球老哥"],
+        ["为了考试拿第一偷看了密封试卷，哪怕你在考场上把解题步骤写得再工整规范，整科成绩也得判零分。", true, "AI"],
+        ["宁可这一把眼睁睁放跑一条坏鱼，也不能允许渔夫往整条河里倒毒药捞鱼。", false, "@法考二战生"]
+      ]
+    },
+    {
+      id: "presumption", cat: "law", name: "无罪推定", wiki: "无罪推定",
+      def: "在法院正式定罪之前，法律必须把你当好人看，证明你有罪是控方的事，不是你自证清白的事。",
+      origin: {
+        source: "启蒙法学家贝卡利亚1764年《论犯罪与刑罚》系统阐述，现已写入联合国《世界人权宣言》与各国现代刑诉法。",
+        conflict: "公权力拥有庞大侦查资源，个人几乎不可能证明“我没做过某件子虚乌有的事”（证明不存在极难）。",
+        mechanism: "三大配套铁律：① 举证责任归控方（检方）；② 疑罪从无（证据链达不到排除合理怀疑，必须判无罪）；③ 被告享有沉默权，不因不说话就推定心虚。",
+        pitfall: "“疑罪从无”不等于法律认证此人道德上绝对清白，只代表现有合法证据不足以动用国家刑罚权。"
+      },
+      related: ["poison_tree", "burden_shift", "bayes"],
+      followups: [],
+      ans: [
+        ["有人突然指着你说“你昨天下午三点偷了我家的猫”，你不可能拿出每分每秒的录像证明自己没偷——正常规矩必须是控告你的人拿出你偷猫的证据。", true, "AI"],
+        ["去超市结账出门，应该是保安有证据证明你夹带未付款商品才能拦你，而不是要求每个顾客进门先脱外套自证“我不是小偷”。", false, "@逛超市普通人"],
+        ["电影里“证明你只吃了一碗粉”为什么让人窒息？因为一旦丢掉无罪推定，逼着好人剖腹自证清白，坏人动动嘴皮就能把好人逼死。", false, "@让子弹飞十级学者"],
+        ["宁可把门槛卡严一点错放，也不敢把门槛放低错杀——因为冤案砸到普通人头上就是百分之百的毁灭。", true, "AI"]
+      ]
+    },
+    {
+      id: "burden_shift", cat: "law", name: "举证责任倒置", wiki: "举证责任倒置",
+      def: "常规是“谁告状谁拿证据”，但遇到一方完全掌握黑箱信息时，反过来让被告自证清白。",
+      origin: {
+        source: "现代民事侵权法为矫正强弱悬殊的证据偏在现象而确立的特殊规则，广泛见于环境污染、高空抛物与医疗过错纠纷。",
+        conflict: "机械坚持“谁主张谁举证”会让面对专业黑箱的普通受害者永远打不赢官司，实质正义落空。",
+        mechanism: "法定例外触发：仅在法律明文规定的特定情形启用（如化工厂排污致病、产品缺陷、医疗机构篡改病历），强制掌握专业记录和排污数据的强势方证明“因果关系不存在或自己无过错”，拿不出就败诉。",
+        pitfall: "它只适用于民事特定纠纷，绝不能滥用到刑事定罪里——刑事领域底线仍是无罪推定。"
+      },
+      related: ["presumption", "poison_tree", "lemon"],
+      followups: [],
+      ans: [
+        ["上游化工厂排废水，下游鱼塘一夜翻白肚。让一个养鱼农民自己做化学溯源鉴定根本做不到，法律干脆反过来要求化工厂自己拿监测报告证明“我的废水跟死鱼没关系”。", true, "AI"],
+        ["走在楼下被飞下来的烟灰缸砸伤，你不可能挨家挨户查指纹。法律直接让整栋可能扔东西的住户各自证明“事发时我不在家或我家窗户封死了”，证明不了的共同分担补偿。", false, "@物业法务"],
+        ["医院把关键手术记录弄丢了，这时候不用病人去证明医生操作失误，直接由医院负责证明自己没过错。", true, "AI"],
+        ["打扑克时平时谁抓老千谁拿证据，但要是发牌的荷官把牌桌遮起来洗牌，那就得荷官主动摊开双手自证没藏牌。", false, "@普法爱好者"]
+      ]
+    },
+
+    // ==================== 金融与投资 ====================
+    {
+      id: "liq_trap", cat: "fin", name: "流动性陷阱", wiki: "流动性陷阱",
+      def: "利率都降到几乎免费借钱了，大家还是死攥着现金不敢花、不敢投，央行推绳子推不动。",
+      origin: {
+        source: "凯恩斯1936年在《就业、利息和货币通论》中提出，1990年代后日本长期通缩成为最著名现实样本。",
+        conflict: "常规货币政策靠降息刺激借贷消费，但当全社会预期极度悲观、利率贴近零下限时，现金和国债几乎无差别，印再多钱也沉淀在银行账上空转。",
+        mechanism: "宏观破局路径：① 转向积极财政政策（政府直接发债搞基建或发消费券，亲自下场当最后买家）；② 非常规货币政策（量化宽松QE、前瞻指引强行扭转通缩预期）。",
+        pitfall: "不是“市面上没钱”，恰恰相反，往往是银行账上趴着天量低息资金，却没人愿意借去扩产或消费。"
+      },
+      related: ["nash", "sunk", "hedge"],
+      followups: [],
+      ans: [
+        ["你把马牵到河边，就算把河水免门票还倒贴糖水，马要是觉得喝完明天会拉肚子，它还是死活不低头喝——这就是利率降到零也没人贷款。", true, "AI"],
+        ["小区楼下饭馆打三折促销，可整栋楼居民都在担心下个月公司裁员，大家宁可把钱塞床底下吃泡面，也不敢下楼点菜。", false, "@攒钱过冬人"],
+        ["拉绳子能让箱子停下来（加息降温很灵），但你把绳子往回推，箱子根本不会往前走（降息刺激不动）。", true, "AI"],
+        ["双十一平台发了满100减50的券，我算了半天觉得“不买立省100%”，把券领了放过期，商家急得跳脚。", false, "@消费降级中"]
+      ]
+    },
+    {
+      id: "vol_drag", cat: "fin", name: "波动率拖累", wiki: "波动率", baike: "波动率",
+      def: "先涨 50% 再跌 50%，你并不是不赚不亏，而是实打实亏掉了四分之一本金。",
+      origin: {
+        source: "金融数学与几何复利基本性质：几何平均收益率 ≈ 算术平均收益率 − σ²/2（波动率方差的一半）。",
+        conflict: "涨跌百分比的算术对称性，在复利连乘下天然是不对称的——跌 50% 需要涨 100% 才能回本，剧烈震荡本身就在吞噬复利。",
+        mechanism: "实战应对逻辑：控制最大回撤比追逐单年暴涨更重要；慎用高倍杠杆 ETF 长期持有（震荡市会持续磨损净值）；通过低相关性资产组合与定期再平衡压低组合方差。",
+        pitfall: "别被基金宣传页上的“年均算术收益率”忽悠——一年+50%、一年-50%，算术平均是0%，但你口袋里真实只剩75%。"
+      },
+      related: ["hedge", "bayes", "sunk"],
+      followups: [],
+      ans: [
+        ["你拿100块买股票，第一天涨停+10%变成110，第二天跌停-10%变成99——涨跌幅一模一样，你凭空少了1块钱。要是连着十天大起大落，本金就被锯子来回锯薄了。", true, "AI"],
+        ["开车去郊游，一脚油门飙到120码、一脚急刹停下来，平均表显速度看着挺快，其实比匀速60码费油得多，还容易半路抛锚。", false, "@老司机理财"],
+        ["体重100斤先胖20%变成120斤，再咬牙瘦20%变成96斤；涨跌比例一样，基准数变大了，跌的那一下永远更狠。", false, "@减肥算术题"],
+        ["两倍杠杆基金在原地横盘震荡的股市里拿一年，大盘一分没跌，你的账户已经亏掉一截，这就是波动率收的“锯齿税”。", true, "AI"]
+      ]
+    },
+    {
+      id: "hedge", cat: "fin", name: "对冲", wiki: "对冲",
+      def: "不是赌明天晴天还是下雨，而是同时卖雨伞和卖墨镜，刮风下雨都能稳稳保底。",
+      origin: {
+        source: "1949年阿尔弗雷德·琼斯创立首只对冲基金，最初用于剥离大盘系统性风险、锁定个股超额收益（Alpha）。",
+        conflict: "想赚取某项核心收益，却被迫暴露在无法预测的汇率、原材料或大盘崩盘风险之下。",
+        mechanism: "核心做法：建立一笔与主资产负相关（走势相反）的反向头寸（如航空公司买入航油看涨期权锁定油价上限、外贸厂签远期锁汇），用小额保费放弃极端暴利，换取极端风险下的确定性存活。",
+        pitfall: "很多人把“对冲基金”误解成高风险豪赌，其实“对冲”本意恰恰是“消风险、买保险”；去掉对冲纯加杠杆才叫豪赌。"
+      },
+      related: ["vol_drag", "liq_trap", "murphy"],
+      followups: [],
+      ans: [
+        ["去现场看心爱球队踢决赛，顺手花两百块买了对面球队赢——主队赢了你爽翻，主队输了你拿奖金吃顿火锅疗伤，横竖都不亏。", false, "@情绪对冲大师"],
+        ["开冰激凌店最怕连下两个月雨，老板干脆在店门口顺带卖雨衣。晴天靠冰激凌赚大钱，雨天靠雨衣付房租，保证活过淡季。", true, "AI"],
+        ["航空公司最怕国际油价暴涨吃光利润，于是提前买好锁定油价的期货合约：油价真涨了，期货赚的钱正好补上买航油多花的钱。", true, "AI"],
+        ["明知道周六要相亲怕踩雷，提前约好闺蜜在隔壁咖啡馆坐着，聊得来就继续，聊不来假装公司急事撤退——这也是生活里的风险对冲。", false, "@相亲老手"]
+      ]
     }
   ];
 
@@ -489,7 +823,7 @@
   function buildSeed() {
     const now = Date.now();
     return {
-      version: 4,
+      version: 5,
       cats: SEED_CATS.map((c) => ({ ...c })),
       items: SEED_ITEMS.map((it, k) => hydrateSeedItem(it, k, now))
     };
@@ -516,6 +850,10 @@
     if (!db || !Array.isArray(db.items)) return buildSeed();
     const now = Date.now();
     const wasBeforeV4 = (db.version || 2) < 4;
+    if (!Array.isArray(db.cats)) db.cats = [];
+    for (const sc of SEED_CATS) {
+      if (!db.cats.some((c) => c.id === sc.id)) db.cats.push({ ...sc });
+    }
     const seedMap = new Map(SEED_ITEMS.map((s, idx) => [s.id, { s, idx }]));
 
     for (const [id, { s, idx }] of seedMap.entries()) {
@@ -523,20 +861,17 @@
       if (!existing) {
         db.items.splice(Math.min(idx, db.items.length), 0, hydrateSeedItem(s, idx, now));
       } else {
-        // 升级为 4 条完整溯源（含 mechanism 解法机制）与百科词条名
         existing.origin = { ...s.origin, ...(existing.origin?.mechanism ? existing.origin : { mechanism: s.origin.mechanism, source: s.origin.source, conflict: s.origin.conflict, pitfall: s.origin.pitfall }) };
         existing.wiki = existing.wiki || s.wiki || "";
         existing.baike = existing.baike || s.baike || "";
         if (!Array.isArray(existing.related) || !existing.related.length) existing.related = [...(s.related || [])];
 
         if (wasBeforeV4) {
-          // 保留用户自己提的概念级追问，替换旧默认追问为精简概念级追问
           const userQs = (existing.followups || []).filter((q) => q.mine);
           existing.followups = [
             ...(s.followups || []).map((f) => ({ id: f.id, text: f.text, author: f.author, aiReply: f.aiReply || "", replies: f.replies || [], createdAt: now - 2 * DAY })),
             ...userQs
           ];
-          // 清零旧版模拟高赞，仅保留当前用户真实点过的赞；补齐种子卡片示例挑刺与卡片级追问
           existing.answers.forEach((a) => {
             const sa = s.ans.find((x) => x[0] === a.text);
             if (!a.mine) {
@@ -563,7 +898,7 @@
         if (!Array.isArray(a.questions)) a.questions = [];
       }
     }
-    db.version = 4;
+    db.version = 5;
     return db;
   }
 
@@ -916,23 +1251,18 @@
   }
 
   function cardCritiquesHtml(a) {
-    const critiques = a.critiques || [];
-    if (!critiques.length) return "";
-    const withReason = critiques.filter((c) => c.reason && c.reason.trim());
-    if (!withReason.length) {
-      // 只有标签没有填理由时，不公开踩数，仅给一行极淡定性标签提示
-      const topTag = dvTagLabel(critiques[critiques.length - 1].tag);
-      return `<p class="text-[11px] text-[#9A958C] pt-1 border-t border-dashed border-[#ECE9E1]">⚠️ 读者边界提示：${esc(topTag)}</p>`;
-    }
+    const withReason = (a.critiques || []).filter((c) => c.reason && c.reason.trim());
+    if (!withReason.length) return "";
     const open = !!ui.critiqueOpen[a.id];
     return `<details data-critique-drawer="${esc(a.id)}" ${open ? "open" : ""} class="pt-2 border-t border-dashed border-[#E5E2DA] text-xs">
       <summary class="cursor-pointer select-none text-[11px] text-[#78716C] hover:text-[#1C1B18] inline-flex items-center gap-1">
-        <span>🔍 边界挑刺 (${withReason.length})</span>
+        <span>👎 不同意见 (${withReason.length})</span>
         <span class="fold-arrow inline-block transition-transform">⌄</span>
       </summary>
       <div class="mt-2 space-y-1.5">
-        ${withReason.map((c) => `<div class="rounded-xl bg-[#FAF6EE] border border-[#EDE5D2] px-3 py-2 text-xs text-[#57534E] leading-relaxed">
-          <span class="inline-block text-[10px] px-1.5 py-0.5 rounded bg-[#EFE9DA] text-[#57534E] mr-1.5 font-medium">${esc(dvTagLabel(c.tag))}</span>${esc(c.reason)}
+        ${withReason.map((c) => `<div class="rounded-xl bg-[#F7F6F2] border border-[#E5E2DA] px-3 py-2 text-xs text-[#44403C] leading-relaxed">
+          <span>${esc(c.reason)}</span>
+          <span class="ml-1.5 text-[11px] text-[#9A958C]">— ${esc(c.author || "匿名")}</span>
         </div>`).join("")}
       </div>
     </details>`;
@@ -967,7 +1297,7 @@
         <button type="button" class="icon-btn" data-action="like" data-id="${esc(a.id)}" aria-pressed="${liked}" aria-label="点赞">
           <span>👍</span><span class="font-mono" data-like-count="${esc(a.id)}">${a.likes.length}</span>
         </button>
-        ${mine ? "" : `<button type="button" class="icon-btn" data-action="downvote" data-id="${esc(a.id)}" aria-pressed="${downvoted}" aria-label="点踩或指出漏洞" title="点踩 / 指出漏洞">👎</button>`}
+        ${mine ? "" : `<button type="button" class="icon-btn" data-action="downvote" data-id="${esc(a.id)}" aria-pressed="${downvoted}" aria-label="点踩" title="点踩">👎</button>`}
         <button type="button" class="icon-btn" data-action="toggle-card-q" data-id="${esc(a.id)}" aria-pressed="${qOpen}" aria-label="追问此比方">
           <span>💬</span>${qCount ? `<span class="font-mono">${qCount}</span>` : `<span class="text-[11px]">追问</span>`}
         </button>
@@ -1175,34 +1505,23 @@
     return `<section class="text-center py-16 space-y-3"><p class="text-sm text-[#8C867B]">找不到这个页面</p><a href="#/" class="text-xs underline">回首页</a></section>`;
   }
 
-  // ------------------------- 点踩 / 边界挑刺弹窗交互 -------------------------
+  // ------------------------- 点踩弹窗交互（极简：自由填理由 + 可选匿名） -------------------------
   const dvDialog = $("#downvote-dialog");
   let dvTargetId = "";
-  let dvSelectedTag = "flaw";
-
-  function renderDvTags() {
-    $("#dv-tags").innerHTML = DV_TAGS.map((t) =>
-      `<button type="button" role="radio" aria-checked="${dvSelectedTag === t.id}" class="chip" data-dv-tag="${t.id}" aria-pressed="${dvSelectedTag === t.id}">${esc(t.label)}</button>`
-    ).join("");
-    $("#dv-reason-wrap").classList.toggle("hidden", dvSelectedTag === "spam");
-  }
 
   function openDownvoteDialog(answerId) {
     const f = findAnswer(answerId); if (!f) return;
     if (f.a.mine) return toast("不能踩自己写的比方");
     dvTargetId = answerId;
     const prev = USER.downvoted[answerId];
-    dvSelectedTag = prev?.tag || "flaw";
     $("#dv-reason").value = prev?.reason || "";
+    $("#dv-anon").checked = prev ? prev.anon !== false : true;
     $("#dv-remove-btn").classList.toggle("hidden", !prev);
-    renderDvTags();
     dvDialog.showModal();
   }
 
   dvDialog.addEventListener("click", (e) => {
-    if (e.target === dvDialog || e.target.closest("[data-close-dv]")) { dvDialog.close(); return; }
-    const tagBtn = e.target.closest("[data-dv-tag]");
-    if (tagBtn) { dvSelectedTag = tagBtn.dataset.dvTag; renderDvTags(); }
+    if (e.target === dvDialog || e.target.closest("[data-close-dv]")) dvDialog.close();
   });
 
   $("#dv-remove-btn").addEventListener("click", () => {
@@ -1221,14 +1540,6 @@
   $("#downvote-form").addEventListener("submit", (e) => {
     e.preventDefault();
     const f = findAnswer(dvTargetId); if (!f) return;
-    if (dvSelectedTag === "spam") {
-      USER.reported[dvTargetId] = true;
-      saveUser();
-      dvDialog.close();
-      render();
-      return toast("已按离题 / 垃圾内容隐藏该比方");
-    }
-    // 点踩与点赞互斥：若之前点过赞则自动撤回赞
     if (USER.liked[dvTargetId]) {
       const idx = f.a.likes.indexOf(USER.liked[dvTargetId]);
       if (idx >= 0) f.a.likes.splice(idx, 1); else f.a.likes.pop();
@@ -1238,15 +1549,17 @@
     if (prev) f.a.critiques = (f.a.critiques || []).filter((c) => c.id !== prev.critiqueId);
 
     const reason = $("#dv-reason").value.trim();
+    const anon = $("#dv-anon").checked;
+    const author = anon ? "匿名" : fmtHandle(USER.handle);
     const critiqueId = uid("cr");
     if (!Array.isArray(f.a.critiques)) f.a.critiques = [];
-    f.a.critiques.push({ id: critiqueId, tag: dvSelectedTag, reason, mine: true, createdAt: Date.now() });
-    USER.downvoted[dvTargetId] = { critiqueId, tag: dvSelectedTag, reason, ts: Date.now() };
+    f.a.critiques.push({ id: critiqueId, reason, author, mine: true, createdAt: Date.now() });
+    USER.downvoted[dvTargetId] = { critiqueId, reason, anon, ts: Date.now() };
     if (reason) ui.critiqueOpen[dvTargetId] = true;
     saveDB(); saveUser();
     dvDialog.close();
     render();
-    toast(reason ? "已记录点踩，你的边界挑刺已折叠附在卡片下方" : "已记录点踩（踩数不公开，已降低其排序权重）");
+    toast(reason ? "已点踩，理由已折叠附在卡片下方" : "已点踩");
   });
 
   // ------------------------- DeepSeek API 辅助 -------------------------
