@@ -55,6 +55,39 @@
     .fade-in { animation: fadeIn .18s ease-out; }
     @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
     @media (prefers-reduced-motion: reduce) { .fade-in { animation: none; } }
+    /* 首页星图画布 */
+    .sm-stage {
+      position: relative;
+      height: clamp(460px, 66vh, 680px);
+      background:
+        radial-gradient(circle at 22% 24%, rgba(56, 189, 248, 0.08), transparent 42%),
+        radial-gradient(circle at 78% 74%, rgba(244, 63, 94, 0.09), transparent 45%),
+        radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 0),
+        #13151A;
+      background-size: auto, auto, 28px 28px, auto;
+      border: 1px solid #262933;
+      border-radius: 1.5rem;
+      overflow: hidden;
+      touch-action: none;
+      user-select: none;
+      cursor: grab;
+    }
+    .sm-stage.dragging { cursor: grabbing; }
+    .sm-node { cursor: pointer; transition: opacity .18s ease; }
+    .sm-edge { transition: opacity .18s ease, stroke .18s ease, stroke-width .18s ease; }
+    .sm-cat-label { cursor: pointer; transition: opacity .18s ease; }
+    .sm-text {
+      font-size: 12px;
+      fill: #F1F5F9;
+      paint-order: stroke;
+      stroke: #13151A;
+      stroke-width: 3.4px;
+      stroke-linejoin: round;
+      pointer-events: none;
+    }
+    .sm-dim { opacity: 0.14 !important; }
+    .sm-edge-hi-cat { stroke: rgba(226, 232, 240, 0.85) !important; stroke-width: 2 !important; opacity: 1 !important; }
+    .sm-edge-hi-rel { stroke: rgba(251, 191, 36, 0.95) !important; stroke-width: 2.2 !important; opacity: 1 !important; }
   </style>
 </head>
 <body>
@@ -1008,6 +1041,7 @@
     return { page: "home" };
   }
   const ui = {
+    homeView: "starmap",     // 'starmap' | 'cats'
     homeQuery: "", catQuery: "", catSort: "hot",
     originOpen: {},          // itemId -> bool
     conceptQOpen: {},        // itemId -> bool (顶部概念本身追问区)
@@ -1030,11 +1064,17 @@
   function render() {
     const r = route();
     const app = $("#app");
+    const wide = r.page === "home" && ui.homeView === "starmap";
+    app.classList.toggle("max-w-4xl", wide);
+    app.classList.toggle("max-w-xl", !wide);
     updateTabBar();
     if (r.page === "cat") app.innerHTML = renderCat(r.id);
     else if (r.page === "item") app.innerHTML = renderItem(r.id);
     else if (r.page === "me") app.innerHTML = renderMe();
-    else app.innerHTML = renderHome();
+    else {
+      app.innerHTML = renderHome();
+      if (ui.homeView === "starmap") mountStarMap();
+    }
     app.firstElementChild?.classList.add("fade-in");
   }
 
@@ -1078,6 +1118,38 @@
   }
 
   function homeResults() {
+    if (ui.homeView === "starmap") {
+      return `<div id="sm-stage" class="sm-stage">
+        <div class="absolute top-3 left-3 z-10 flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5 rounded-xl bg-[#13151A]/85 border border-white/10 text-[11px] text-[#C8C5BE] backdrop-blur pointer-events-none">
+          <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[#F43F5E]"></span>AI 占领</span>
+          <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[#38BDF8]"></span>人类领先</span>
+          <span class="inline-flex items-center gap-1.5"><span class="w-3.5 border-t border-slate-400/70"></span>同学科</span>
+          <span class="inline-flex items-center gap-1.5"><span class="w-3.5 border-t border-dashed border-amber-400/80"></span>跨界关联</span>
+        </div>
+
+        <svg id="sm-svg" class="w-full h-full block" viewBox="0 0 1160 720" preserveAspectRatio="xMidYMid meet">
+          <g id="sm-world"></g>
+        </svg>
+
+        <div id="sm-preview" class="hidden absolute bottom-3 left-3 right-28 sm:right-auto sm:max-w-sm z-10 px-3.5 py-2.5 rounded-2xl bg-[#181B22]/95 border border-white/15 text-left text-[#F7F6F2] shadow-2xl backdrop-blur space-y-1">
+          <div class="flex items-center justify-between gap-2">
+            <span id="sm-pv-title" class="font-ed text-sm font-bold truncate"></span>
+            <span id="sm-pv-score" class="shrink-0"></span>
+          </div>
+          <p id="sm-pv-def" class="text-[11px] text-[#C8C5BE] line-clamp-2 leading-relaxed"></p>
+          <div class="flex items-center justify-between pt-0.5 text-[11px]">
+            <span id="sm-pv-meta" class="text-[#8C867B]"></span>
+            <a id="sm-pv-go" href="#/" class="text-sky-300 hover:text-sky-200 font-medium">进入概念 →</a>
+          </div>
+        </div>
+
+        <div class="absolute bottom-3 right-3 z-10 flex items-center gap-1">
+          <button type="button" id="sm-zin" title="放大" aria-label="放大" class="w-8 h-8 rounded-lg bg-[#181B22]/90 hover:bg-[#262A36] border border-white/10 text-[#E7E5DF] text-sm font-bold">+</button>
+          <button type="button" id="sm-zout" title="缩小" aria-label="缩小" class="w-8 h-8 rounded-lg bg-[#181B22]/90 hover:bg-[#262A36] border border-white/10 text-[#E7E5DF] text-sm font-bold">−</button>
+          <button type="button" id="sm-zreset" title="复位" class="px-2.5 h-8 rounded-lg bg-[#181B22]/90 hover:bg-[#262A36] border border-white/10 text-[#C8C5BE] hover:text-white text-xs">复位</button>
+        </div>
+      </div>`;
+    }
     const q = ui.homeQuery.trim();
     if (!q) {
       return `<div class="grid grid-cols-2 gap-3">${DB.cats.map((c) => {
@@ -1099,12 +1171,299 @@
     return `<div class="space-y-2.5">${list.map(itemRow).join("")}${addBtn}</div>`;
   }
 
+  // ------------------------- 首页星图引擎（全概念同屏 + 同学科/关联连线） -------------------------
+  const sm = { tx: 0, ty: 0, k: 1, focusId: null, layout: null };
+
+  function computeStarLayout() {
+    const W = 1160, H = 720, cx0 = W / 2, cy0 = H / 2;
+    const cats = DB.cats;
+    const catAnchor = {};
+    // 10 个学科排成内圈 3 个 + 外圈 7 个，铺满宽画布并留足呼吸空间
+    const innerN = cats.length >= 7 ? 3 : Math.min(cats.length, 3);
+    const outerN = Math.max(0, cats.length - innerN);
+    cats.forEach((c, idx) => {
+      if (idx < innerN) {
+        const a = -Math.PI / 2 + (idx / innerN) * Math.PI * 2;
+        catAnchor[c.id] = { x: cx0 + Math.cos(a) * 185, y: cy0 + Math.sin(a) * 115 };
+      } else {
+        const j = idx - innerN;
+        const a = -Math.PI / 2 + ((j + 0.35) / outerN) * Math.PI * 2;
+        catAnchor[c.id] = { x: cx0 + Math.cos(a) * 445, y: cy0 + Math.sin(a) * 250 };
+      }
+    });
+
+    const byCat = {};
+    for (const it of DB.items) { (byCat[it.cat] ||= []).push(it); }
+
+    // 节点初始位置：围绕各自学科中心散开
+    const nodes = DB.items.map((it) => {
+      const list = byCat[it.cat] || [it];
+      const idx = list.indexOf(it);
+      const anc = catAnchor[it.cat] || { x: cx0, y: cy0 };
+      const ang = (idx / Math.max(1, list.length)) * Math.PI * 2 + (hash(it.cat) % 10) * 0.2;
+      const rad = list.length <= 1 ? 0 : 48;
+      return { id: it.id, it, ax: anc.x, ay: anc.y, x: anc.x + Math.cos(ang) * rad, y: anc.y + Math.sin(ang) * rad };
+    });
+    const nodeMap = new Map(nodes.map((n) => [n.id, n]));
+
+    // 构建连线：1) 同学科彼此连接；2) 有关联（related）彼此连接；无关联不连
+    const edgeSet = new Set();
+    const edges = [];
+    const adj = new Map(nodes.map((n) => [n.id, new Set()]));
+    const addEdge = (uId, vId, kind) => {
+      if (uId === vId || !nodeMap.has(uId) || !nodeMap.has(vId)) return;
+      const key = uId < vId ? `${uId}|${vId}` : `${vId}|${uId}`;
+      if (edgeSet.has(key)) return;
+      edgeSet.add(key);
+      edges.push({ u: uId, v: vId, kind });
+      adj.get(uId).add(vId);
+      adj.get(vId).add(uId);
+    };
+
+    // 1. 同学科内部连线（形成清晰星座几何）
+    for (const list of Object.values(byCat)) {
+      if (list.length <= 4) {
+        for (let i = 0; i < list.length; i++)
+          for (let j = i + 1; j < list.length; j++) addEdge(list[i].id, list[j].id, "cat");
+      } else {
+        for (let i = 0; i < list.length; i++) {
+          addEdge(list[i].id, list[(i + 1) % list.length].id, "cat");
+          addEdge(list[i].id, list[(i + 2) % list.length].id, "cat");
+        }
+      }
+    }
+    // 2. 跨学科/指定关联连线
+    for (const it of DB.items) {
+      for (const ref of (it.related || [])) {
+        const target = DB.items.find((x) => x.id === ref || x.name === ref);
+        if (target) addEdge(it.id, target.id, it.cat === target.cat ? "cat" : "rel");
+      }
+    }
+
+    // 轻量确定性力导向松弛（90 轮，< 4ms）：防节点与文字重叠，同时保持学科星团紧凑
+    for (let step = 0; step < 90; step++) {
+      for (let i = 0; i < nodes.length; i++) {
+        const a = nodes[i];
+        // 学科中心温和引力
+        a.x += (a.ax - a.x) * 0.045;
+        a.y += (a.ay - a.y) * 0.045;
+        for (let j = i + 1; j < nodes.length; j++) {
+          const b = nodes[j];
+          const dx = b.x - a.x, dy = b.y - a.y;
+          const d = Math.hypot(dx, dy) || 0.01;
+          const minDist = a.it.cat === b.it.cat ? 66 : 84;
+          if (d < minDist) {
+            const push = (minDist - d) * 0.16 / d;
+            a.x -= dx * push; a.y -= dy * push;
+            b.x += dx * push; b.y += dy * push;
+          }
+        }
+      }
+      for (const e of edges) {
+        if (e.kind !== "rel") continue;
+        const a = nodeMap.get(e.u), b = nodeMap.get(e.v);
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const d = Math.hypot(dx, dy) || 1;
+        if (d > 220) {
+          const pull = (d - 220) * 0.004 / d;
+          a.x += dx * pull; a.y += dy * pull;
+          b.x -= dx * pull; b.y -= dy * pull;
+        }
+      }
+      for (const n of nodes) {
+        n.x = Math.max(66, Math.min(W - 66, n.x));
+        n.y = Math.max(54, Math.min(H - 64, n.y));
+      }
+    }
+
+    // 计算每个学科名称的标签位置：固定在该星团最高星点上方 18px，永不遮挡星点
+    const catLabels = cats.map((c) => {
+      const list = nodes.filter((n) => n.it.cat === c.id);
+      const anc = catAnchor[c.id] || { x: cx0, y: cy0 };
+      const mx = list.length ? list.reduce((s, n) => s + n.x, 0) / list.length : anc.x;
+      const topY = list.length ? Math.min(...list.map((n) => n.y)) : anc.y;
+      return { c, x: mx, y: Math.max(24, topY - 19) };
+    });
+
+    return { nodes, nodeMap, edges, adj, catLabels };
+  }
+
+  function applyStarTransform() {
+    const g = $("#sm-world");
+    if (g) g.setAttribute("transform", `translate(${sm.tx.toFixed(1)},${sm.ty.toFixed(1)}) scale(${sm.k.toFixed(3)})`);
+  }
+
+  function applyStarHighlight() {
+    const svg = $("#sm-svg");
+    if (!svg || !sm.layout) return;
+    const { adj } = sm.layout;
+    const q = ui.homeQuery.trim().toLowerCase();
+    const matchSet = q ? new Set(DB.items.filter((it) => it.name.toLowerCase().includes(q) || it.def.toLowerCase().includes(q)).map((it) => it.id)) : null;
+    const fid = sm.focusId;
+
+    svg.querySelectorAll(".sm-node").forEach((el) => {
+      const id = el.dataset.nid;
+      let dim = false;
+      if (fid) dim = id !== fid && !adj.get(fid)?.has(id);
+      else if (matchSet) dim = !matchSet.has(id);
+      el.classList.toggle("sm-dim", dim);
+    });
+
+    svg.querySelectorAll(".sm-cat-label").forEach((el) => {
+      el.classList.toggle("sm-dim", Boolean(fid || matchSet));
+    });
+
+    svg.querySelectorAll(".sm-edge").forEach((el) => {
+      const u = el.dataset.u, v = el.dataset.v, kind = el.dataset.kind;
+      const hit = fid && (u === fid || v === fid);
+      el.classList.toggle("sm-edge-hi-cat", Boolean(hit && kind === "cat"));
+      el.classList.toggle("sm-edge-hi-rel", Boolean(hit && kind === "rel"));
+      const dim = fid ? !hit : Boolean(matchSet && !(matchSet.has(u) && matchSet.has(v)));
+      el.classList.toggle("sm-dim", dim);
+    });
+
+    // 底部预览浮卡
+    const pv = $("#sm-preview");
+    if (!pv) return;
+    if (!fid) { pv.classList.add("hidden"); return; }
+    const it = DB.items.find((x) => x.id === fid);
+    if (!it) { pv.classList.add("hidden"); return; }
+    const cat = DB.cats.find((c) => c.id === it.cat);
+    const s = itemScore(it);
+    const deg = adj.get(fid)?.size || 0;
+    $("#sm-pv-title").textContent = it.name;
+    $("#sm-pv-score").innerHTML = scoreText(s);
+    $("#sm-pv-def").textContent = it.def;
+    $("#sm-pv-meta").textContent = `${cat?.name || ""} · 已连 ${deg} 个星点`;
+    $("#sm-pv-go").href = `#/i/${encodeURIComponent(it.id)}`;
+    pv.classList.remove("hidden");
+  }
+
+  function mountStarMap() {
+    const stage = $("#sm-stage"), svg = $("#sm-svg"), world = $("#sm-world");
+    if (!stage || !svg || !world) return;
+    sm.layout = computeStarLayout();
+    const { nodes, nodeMap, edges, catLabels } = sm.layout;
+
+    // 渲染连线（跨界关联用轻微弯曲弧线，同学科用干净直线）
+    const edgeSvg = edges.map((e) => {
+      const a = nodeMap.get(e.u), b = nodeMap.get(e.v);
+      if (e.kind === "rel") {
+        const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const cx = mx - dy * 0.14, cy = my + dx * 0.14;
+        return `<path class="sm-edge" data-u="${esc(e.u)}" data-v="${esc(e.v)}" data-kind="rel" d="M${a.x.toFixed(1)},${a.y.toFixed(1)} Q${cx.toFixed(1)},${cy.toFixed(1)} ${b.x.toFixed(1)},${b.y.toFixed(1)}" fill="none" stroke="rgba(251,191,36,0.28)" stroke-width="1.2" stroke-dasharray="4 4"/>`;
+      }
+      return `<line class="sm-edge" data-u="${esc(e.u)}" data-v="${esc(e.v)}" data-kind="cat" x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" stroke="rgba(148,163,184,0.32)" stroke-width="1.35"/>`;
+    }).join("");
+
+    // 渲染学科星团名（点击可进入学科列表页）
+    const catSvg = catLabels.map(({ c, x, y }) => {
+      const s = catScore(c.id);
+      const col = humanLeads(s) ? "#7DD3FC" : "#FDA4AF";
+      return `<g class="sm-cat-label" data-cat-jump="${esc(c.id)}" transform="translate(${x.toFixed(1)},${y.toFixed(1)})">
+        <text text-anchor="middle" fill="${col}" fill-opacity="0.72" font-size="11" font-weight="600" letter-spacing="1.5" style="paint-order:stroke;stroke:#13151A;stroke-width:4px;">${esc(c.name)}</text>
+      </g>`;
+    }).join("");
+
+    // 渲染全部概念/问题星点
+    const nodeSvg = nodes.map(({ id, it, x, y }) => {
+      const s = itemScore(it);
+      const hl = humanLeads(s);
+      const fill = hl ? "#38BDF8" : "#F43F5E";
+      const r = Math.min(8.5, 5.2 + Math.sqrt(s.ai + s.hu) * 0.65);
+      const m = uMeta(USER.understanding[id]);
+      const ringCol = m?.key === "mastered" ? "#34D399" : m?.key === "todo" ? "#FBBF24" : "";
+      const shortName = it.name.length > 9 ? it.name.slice(0, 8) + "…" : it.name;
+      return `<g class="sm-node" data-nid="${esc(id)}" transform="translate(${x.toFixed(1)},${y.toFixed(1)})">
+        <circle r="${(r + 7).toFixed(1)}" fill="${fill}" fill-opacity="0.16"/>
+        ${ringCol ? `<circle r="${(r + 3.8).toFixed(1)}" fill="none" stroke="${ringCol}" stroke-width="1.4"/>` : ""}
+        <circle r="${r.toFixed(1)}" fill="${fill}" stroke="#F8FAFC" stroke-width="1.2"/>
+        <text class="sm-text" text-anchor="middle" y="${(r + 14).toFixed(1)}">${esc(shortName)}</text>
+      </g>`;
+    }).join("");
+
+    world.innerHTML = `<g>${edgeSvg}</g><g>${catSvg}</g><g>${nodeSvg}</g>`;
+    applyStarTransform();
+    applyStarHighlight();
+
+    // 拖拽平移 + 滚轮缩放 + 点击/悬停交互
+    let dragging = false, moved = false, sx = 0, sy = 0, stx = 0, sty = 0;
+    const zoomAt = (factor) => {
+      const nk = Math.max(0.55, Math.min(2.6, sm.k * factor));
+      const ratio = nk / sm.k;
+      sm.tx = 580 - (580 - sm.tx) * ratio;
+      sm.ty = 360 - (360 - sm.ty) * ratio;
+      sm.k = nk;
+      applyStarTransform();
+    };
+
+    stage.onpointerdown = (e) => {
+      if (e.target.closest("button, a")) return;
+      dragging = true; moved = false;
+      sx = e.clientX; sy = e.clientY; stx = sm.tx; sty = sm.ty;
+      stage.classList.add("dragging");
+    };
+    stage.onpointermove = (e) => {
+      if (!dragging) return;
+      const dx = e.clientX - sx, dy = e.clientY - sy;
+      if (Math.hypot(dx, dy) > 4) moved = true;
+      const rect = svg.getBoundingClientRect();
+      const scaleX = 1160 / Math.max(1, rect.width);
+      const scaleY = 720 / Math.max(1, rect.height);
+      const scale = Math.max(scaleX, scaleY);
+      sm.tx = stx + dx * scale;
+      sm.ty = sty + dy * scale;
+      applyStarTransform();
+    };
+    const endDrag = () => { dragging = false; stage.classList.remove("dragging"); };
+    stage.onpointerup = endDrag;
+    stage.onpointercancel = endDrag;
+    stage.onwheel = (e) => { e.preventDefault(); zoomAt(e.deltaY < 0 ? 1.14 : 0.88); };
+
+    const isTouch = matchMedia("(pointer: coarse)").matches;
+    svg.onmouseover = (e) => {
+      if (isTouch) return;
+      const n = e.target.closest(".sm-node");
+      if (n) { sm.focusId = n.dataset.nid; applyStarHighlight(); }
+    };
+    svg.onmouseout = (e) => {
+      if (isTouch) return;
+      if (e.target.closest(".sm-node") && !e.relatedTarget?.closest?.(".sm-node")) {
+        sm.focusId = null; applyStarHighlight();
+      }
+    };
+    svg.onclick = (e) => {
+      if (moved) return;
+      const catEl = e.target.closest("[data-cat-jump]");
+      if (catEl) { location.hash = `#/c/${encodeURIComponent(catEl.dataset.catJump)}`; return; }
+      const n = e.target.closest(".sm-node");
+      if (!n) { sm.focusId = null; applyStarHighlight(); return; }
+      const id = n.dataset.nid;
+      if (isTouch && sm.focusId !== id) { sm.focusId = id; applyStarHighlight(); return; }
+      location.hash = `#/i/${encodeURIComponent(id)}`;
+    };
+
+    $("#sm-zin").onclick = () => zoomAt(1.22);
+    $("#sm-zout").onclick = () => zoomAt(0.82);
+    $("#sm-zreset").onclick = () => { sm.tx = 0; sm.ty = 0; sm.k = 1; sm.focusId = null; applyStarTransform(); applyStarHighlight(); };
+  }
+
   function renderHome() {
     const g = globalScore(); const total = g.ai + g.hu; const pct = total ? Math.round((g.hu / total) * 100) : 0;
-    return `<section class="space-y-5">
-      <header class="space-y-1">
-        <h1 class="font-ed text-2xl font-bold tracking-tight">死磕黑板</h1>
-        <p class="text-xs text-[#6E6A61]">用一个好比方，把一个概念吃透。</p>
+    const isStar = ui.homeView === "starmap";
+    return `<section class="space-y-4">
+      <header class="flex items-end justify-between gap-3">
+        <div class="space-y-0.5">
+          <h1 class="font-ed text-2xl font-bold tracking-tight">死磕黑板</h1>
+          <p class="text-xs text-[#6E6A61]">用一个好比方，把一个概念吃透。</p>
+        </div>
+        <div class="inline-flex items-center bg-[#EFECE6] border border-[#DFDCD2] rounded-xl p-0.5 shrink-0" role="tablist" aria-label="首页视图切换">
+          <button type="button" role="tab" data-action="home-view" data-view="starmap" aria-pressed="${isStar}"
+            class="text-xs px-2.5 py-1.5 rounded-lg font-medium transition ${isStar ? "bg-[#FCFBF9] text-[#1C1B18] shadow-sm" : "text-[#6E6A61]"}">🌌 星图</button>
+          <button type="button" role="tab" data-action="home-view" data-view="cats" aria-pressed="${!isStar}"
+            class="text-xs px-2.5 py-1.5 rounded-lg font-medium transition ${!isStar ? "bg-[#FCFBF9] text-[#1C1B18] shadow-sm" : "text-[#6E6A61]"}">🗂️ 学科</button>
+        </div>
       </header>
 
       <div class="card px-4 py-3 space-y-2">
@@ -1117,7 +1476,7 @@
 
       <div class="flex items-center gap-2">
         <label for="home-search" class="sr-only">搜索概念或问题</label>
-        <input id="home-search" type="search" value="${esc(ui.homeQuery)}" placeholder="🔍 搜索概念或问题…" autocomplete="off"
+        <input id="home-search" type="search" value="${esc(ui.homeQuery)}" placeholder="${isStar ? "🔍 搜星点高亮定位…" : "🔍 搜索概念或问题…"}" autocomplete="off"
           class="flex-1 min-w-0 bg-[#FCFBF9] border border-[#D4CFC3] rounded-2xl px-4 py-2.5 focus:outline-none focus:border-[#1C1B18]">
         ${USER.admin ? `<button type="button" data-action="open-add" class="shrink-0 text-sm px-3.5 py-2.5 rounded-2xl bg-[#1C1B18] text-[#F7F6F2] font-medium">＋ 新增</button>` : ""}
       </div>
@@ -1752,6 +2111,10 @@
       requireApiKey((k) => runAiBrief(id, k));
     } else if (act === "gen-origin") {
       requireApiKey((k) => runGenOrigin(id, k));
+    } else if (act === "home-view") {
+      ui.homeView = el.dataset.view === "cats" ? "cats" : "starmap";
+      sm.focusId = null;
+      render();
     } else if (act === "sort") {
       ui.catSort = el.dataset.sort; render();
     } else if (act === "me-filter") {
@@ -1771,7 +2134,11 @@
 
   document.addEventListener("input", (e) => {
     const t = e.target;
-    if (t.id === "home-search") { ui.homeQuery = t.value; $("#home-results").innerHTML = homeResults(); }
+    if (t.id === "home-search") {
+      ui.homeQuery = t.value;
+      if (ui.homeView === "starmap") { sm.focusId = null; applyStarHighlight(); }
+      else $("#home-results").innerHTML = homeResults();
+    }
     else if (t.id === "cat-search") { ui.catQuery = t.value; $("#cat-results").innerHTML = catList(route().id); }
     else if (t.dataset.understand) {
       const id = t.dataset.understand;
