@@ -863,19 +863,21 @@
   }
 
   function defaultUser() {
-    return { uVer: 3, handle: "我", liked: {}, downvoted: {}, starred: {}, understanding: {}, reported: {}, admin: false };
+    return { uVer: 4, handle: "我", liked: {}, downvoted: {}, starred: {}, understanding: {}, notes: {}, visited: {}, reported: {}, admin: false };
   }
 
   function migrateUser(u) {
     const out = { ...defaultUser(), ...(u || {}) };
     if (!out.downvoted || typeof out.downvoted !== "object") out.downvoted = {};
+    if (!out.notes || typeof out.notes !== "object") out.notes = {};
+    if (!out.visited || typeof out.visited !== "object") out.visited = {};
     if ((u?.uVer || 1) < 2 && out.understanding) {
       for (const k of Object.keys(out.understanding)) {
         const v = Number(out.understanding[k]);
         if (v >= 1 && v <= 10) out.understanding[k] = v * 10;
       }
     }
-    out.uVer = 3;
+    out.uVer = 4;
     return out;
   }
 
@@ -1042,16 +1044,34 @@
   }
   const ui = {
     homeView: "starmap",     // 'starmap' | 'cats'
+    smFootprint: false,      // 星图「只亮我看过的」足迹模式
     homeQuery: "", catQuery: "", catSort: "hot",
     originOpen: {},          // itemId -> bool
     conceptQOpen: {},        // itemId -> bool (顶部概念本身追问区)
     cardQOpen: {},           // answerId -> bool (每张比方卡片内追问区)
     critiqueOpen: {},        // answerId -> bool (每张比方卡片内挑刺折叠区)
     replyOpen: "",           // questionId
+    aiFollowOpen: "",        // questionId (站内多轮 AI 追问输入框)
     aiBriefLoading: {},      // questionId -> bool
     originAiLoading: {},     // itemId -> bool
     meFilter: "all"
   };
+
+  function recordVisit(itemId) {
+    if (!DB.items.some((x) => x.id === itemId)) return;
+    const prev = USER.visited[itemId] || { lastAt: 0, count: 0 };
+    USER.visited[itemId] = { lastAt: Date.now(), count: (prev.count || 0) + 1 };
+    saveUser();
+  }
+
+  function fmtAgo(ts) {
+    if (!ts) return "";
+    const diff = Math.max(0, Date.now() - ts);
+    if (diff < 60e3) return "刚刚看过";
+    if (diff < 3600e3) return `${Math.floor(diff / 60e3)} 分钟前看过`;
+    if (diff < DAY) return `${Math.floor(diff / 3600e3)} 小时前看过`;
+    return `${Math.floor(diff / DAY)} 天前看过`;
+  }
 
   function updateTabBar() {
     const r = route();
@@ -1119,6 +1139,7 @@
 
   function homeResults() {
     if (ui.homeView === "starmap") {
+      const vCount = DB.items.filter((it) => USER.visited[it.id]).length;
       return `<div id="sm-stage" class="sm-stage">
         <div class="absolute top-3 left-3 z-10 flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5 rounded-xl bg-[#13151A]/85 border border-white/10 text-[11px] text-[#C8C5BE] backdrop-blur pointer-events-none">
           <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[#F43F5E]"></span>AI 占领</span>
@@ -1126,6 +1147,11 @@
           <span class="inline-flex items-center gap-1.5"><span class="w-3.5 border-t border-slate-400/70"></span>同学科</span>
           <span class="inline-flex items-center gap-1.5"><span class="w-3.5 border-t border-dashed border-amber-400/80"></span>跨界关联</span>
         </div>
+
+        <button type="button" id="sm-footprint-btn" data-action="sm-footprint" aria-pressed="${ui.smFootprint}"
+          class="absolute top-3 right-3 z-10 px-2.5 py-1.5 rounded-xl border text-[11px] font-medium backdrop-blur transition ${ui.smFootprint ? "bg-amber-400/20 border-amber-300/70 text-amber-200 shadow-[0_0_16px_rgba(251,191,36,0.25)]" : "bg-[#181B22]/90 border-white/10 text-[#C8C5BE] hover:text-white"}">
+          ✨ 点亮足迹 <span class="font-mono opacity-80">${vCount}/${DB.items.length}</span>
+        </button>
 
         <svg id="sm-svg" class="w-full h-full block" viewBox="0 0 1160 720" preserveAspectRatio="xMidYMid meet">
           <g id="sm-world"></g>
@@ -1299,6 +1325,7 @@
     const { adj } = sm.layout;
     const q = ui.homeQuery.trim().toLowerCase();
     const matchSet = q ? new Set(DB.items.filter((it) => it.name.toLowerCase().includes(q) || it.def.toLowerCase().includes(q)).map((it) => it.id)) : null;
+    const fp = ui.smFootprint;
     const fid = sm.focusId;
 
     svg.querySelectorAll(".sm-node").forEach((el) => {
@@ -1306,11 +1333,14 @@
       let dim = false;
       if (fid) dim = id !== fid && !adj.get(fid)?.has(id);
       else if (matchSet) dim = !matchSet.has(id);
+      else if (fp) dim = !USER.visited[id];
       el.classList.toggle("sm-dim", dim);
     });
 
     svg.querySelectorAll(".sm-cat-label").forEach((el) => {
-      el.classList.toggle("sm-dim", Boolean(fid || matchSet));
+      const cid = el.dataset.catJump;
+      const catVisited = fp ? DB.items.some((it) => it.cat === cid && USER.visited[it.id]) : true;
+      el.classList.toggle("sm-dim", Boolean(fid || matchSet || (fp && !catVisited)));
     });
 
     svg.querySelectorAll(".sm-edge").forEach((el) => {
@@ -1318,7 +1348,10 @@
       const hit = fid && (u === fid || v === fid);
       el.classList.toggle("sm-edge-hi-cat", Boolean(hit && kind === "cat"));
       el.classList.toggle("sm-edge-hi-rel", Boolean(hit && kind === "rel"));
-      const dim = fid ? !hit : Boolean(matchSet && !(matchSet.has(u) && matchSet.has(v)));
+      let dim = false;
+      if (fid) dim = !hit;
+      else if (matchSet) dim = !(matchSet.has(u) && matchSet.has(v));
+      else if (fp) dim = !(USER.visited[u] && USER.visited[v]);
       el.classList.toggle("sm-dim", dim);
     });
 
@@ -1583,10 +1616,33 @@
   function questionItemHtml(q, itemId, dark = false) {
     const loading = !!ui.aiBriefLoading[q.id];
     const replyOpen = ui.replyOpen === q.id;
+    const aiFollowOpen = ui.aiFollowOpen === q.id;
+    const thread = Array.isArray(q.aiThread) ? q.aiThread : [];
+    const hasAi = Boolean(q.aiReply || thread.length);
     const boxCls = dark ? "rounded-xl bg-white/5 border border-white/10 p-3 space-y-2 text-[#F5F5F4]" : "rounded-xl bg-[#F7F6F2] border border-[#E5E2DA] p-3 space-y-2";
     const metaCls = dark ? "text-[#A8A29E]" : "text-[#8C867B]";
-    const aiBoxCls = dark ? "rounded-lg bg-white/10 px-2.5 py-2 text-xs text-[#E7E5E4] leading-relaxed" : "rounded-lg bg-[#EFECE6]/85 px-2.5 py-2 text-xs text-[#292524] leading-relaxed";
+    const aiBoxCls = dark ? "rounded-lg bg-white/10 px-2.5 py-2 text-xs text-[#E7E5E4] leading-relaxed space-y-2" : "rounded-lg bg-[#EFECE6]/85 px-2.5 py-2 text-xs text-[#292524] leading-relaxed space-y-2";
     const btnCls = dark ? "px-2 py-0.5 rounded-md bg-white/10 hover:bg-white/20 text-white transition" : "px-2 py-0.5 rounded-md border border-[#D4CFC3] bg-[#FCFBF9] hover:bg-[#EFECE6] text-[#1C1B18] transition";
+
+    const threadHtml = hasAi ? `<div class="${aiBoxCls}">
+      ${q.aiReply ? `<p><span class="font-semibold">✨ AI：</span>${esc(q.aiReply)}</p>` : ""}
+      ${thread.map((m) => m.role === "user"
+        ? `<p class="pt-1.5 border-t ${dark ? "border-white/10 text-[#D6D3D1]" : "border-[#DFDCD2] text-[#57534E]"}"><span class="font-semibold">↪ 追问：</span>${esc(m.text)}</p>`
+        : `<p><span class="font-semibold">✨ AI：</span>${esc(m.text)}</p>`
+      ).join("")}
+      <div class="pt-1 flex items-center justify-end">
+        <button type="button" data-action="toggle-ai-follow" data-id="${esc(q.id)}" ${loading ? "disabled" : ""}
+          class="text-[11px] ${dark ? "text-sky-300 hover:text-sky-200" : "text-[#57534E] hover:text-[#1C1B18]"} font-medium transition">
+          ${loading ? "✨ 思考中…" : "↪ 继续追问 AI"}
+        </button>
+      </div>
+      <form class="${aiFollowOpen ? "flex" : "hidden"} items-center gap-1.5 pt-1" data-ai-follow="${esc(q.id)}" data-item="${esc(itemId)}">
+        <input type="text" name="followText" maxlength="200" required placeholder="顺着上面继续问（带上下文）…"
+          class="flex-1 min-w-0 bg-[#FCFBF9] text-[#1C1B18] border border-[#D4CFC3] rounded-lg px-2.5 py-1.5 focus:outline-none">
+        <button type="submit" class="text-xs px-3 py-1.5 rounded-lg ${dark ? "bg-white text-[#1C1B18]" : "bg-[#1C1B18] text-[#F7F6F2]"} font-medium shrink-0">追问</button>
+      </form>
+    </div>` : "";
+
     return `<div class="${boxCls}" data-q="${esc(q.id)}">
       <p class="text-xs sm:text-[13px] leading-relaxed whitespace-pre-wrap">${esc(q.text)}</p>
       <div class="flex items-center justify-between gap-2 text-[11px] ${metaCls}">
@@ -1594,11 +1650,11 @@
         <div class="flex items-center gap-1.5">
           <button type="button" class="px-1.5 py-0.5 rounded-md hover:opacity-80 transition" data-action="toggle-reply" data-id="${esc(q.id)}">💬 回复</button>
           <button type="button" class="${btnCls}" data-action="ai-brief" data-id="${esc(q.id)}" ${loading ? "disabled" : ""}>
-            ${loading ? "✨ 简答中…" : (q.aiReply ? "✨ 重新简答" : "✨ AI 简答")}
+            ${loading ? "✨ 简答中…" : (hasAi ? "✨ 重新简答" : "✨ AI 简答")}
           </button>
         </div>
       </div>
-      ${q.aiReply ? `<div class="${aiBoxCls}"><span class="font-semibold">✨ AI 简答：</span>${esc(q.aiReply)}</div>` : ""}
+      ${threadHtml}
       ${q.replies?.length ? `<div class="pt-1.5 border-t ${dark ? "border-white/10" : "border-[#E5E2DA]"} space-y-1">
         ${q.replies.map((rp) => `<p class="text-xs leading-relaxed ${dark ? "text-[#D6D3D1]" : "text-[#44403C]"}"><span class="${metaCls} font-medium">${esc(fmtHandle(rp.author))}：</span>${esc(rp.text)}</p>`).join("")}
       </div>` : ""}
@@ -1786,9 +1842,26 @@
     </div>`;
   }
 
+  function privateNoteBox(it) {
+    const val = USER.notes[it.id] || "";
+    return `<div class="card px-4 py-3.5 space-y-2.5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <label for="note-${esc(it.id)}" class="text-xs font-semibold text-[#44403C]">🔒 我的私人批注 <span id="note-saved-${esc(it.id)}" class="font-normal text-[11px] text-[#9A958C]"></span></label>
+        <button type="button" data-action="copy-ai-prompt" data-id="${esc(it.id)}"
+          class="text-[11px] px-2.5 py-1 rounded-lg border border-[#D4CFC3] bg-[#F7F6F2] hover:bg-[#EFECE6] text-[#292524] font-medium transition">
+          📋 复制给外部 AI 深聊
+        </button>
+      </div>
+      <textarea id="note-${esc(it.id)}" rows="2" maxlength="600" data-note="${esc(it.id)}"
+        placeholder="随手记下自己的半成品念头、没想通的卡点或灵感（仅自己可见，自动保存）…"
+        class="w-full bg-[#F7F6F2]/70 border border-[#E5E2DA] focus:border-[#1C1B18] focus:bg-[#FCFBF9] rounded-xl px-3 py-2 text-sm leading-relaxed focus:outline-none">${esc(val)}</textarea>
+    </div>`;
+  }
+
   function renderItem(itemId) {
     const it = DB.items.find((x) => x.id === itemId);
     if (!it) return notFound();
+    recordVisit(itemId);
     const c = DB.cats.find((x) => x.id === it.cat);
     const ranked = rankAnswers(it); const top = ranked.slice(0, 3);
     return `<section class="space-y-5">
@@ -1815,6 +1888,7 @@
         </div>
       </form>
 
+      ${privateNoteBox(it)}
       ${understandingRow(it)}
       ${relatedRow(it)}
     </section>`;
@@ -1828,31 +1902,41 @@
       const myConceptQs = (it.followups || []).filter((q) => q.mine);
       const myCardQs = it.answers.flatMap((a) => (a.questions || []).filter((q) => q.mine));
       const myQ = [...myConceptQs, ...myCardQs];
+      const note = (USER.notes[it.id] || "").trim();
+      const visit = USER.visited[it.id] || null;
       const meta = uMeta(USER.understanding[it.id]);
-      return { it, starred, mine, myQ, meta, has: starred.length || mine.length || myQ.length || !!meta };
-    }).filter((g) => g.has);
+      const hasSaved = Boolean(starred.length || mine.length || myQ.length || note);
+      return { it, starred, mine, myQ, note, visit, meta, hasSaved, has: hasSaved || !!meta };
+    });
 
     const { todo, mastered } = uCounts();
     const starCount = Object.keys(USER.starred).length;
-    const mineCount = DB.items.reduce((n, it) => n + it.answers.filter((a) => a.mine).length, 0);
+    const visitedList = allGroups.filter((g) => g.visit).sort((a, b) => (b.visit?.lastAt || 0) - (a.visit?.lastAt || 0));
+    const visitedCount = visitedList.length;
 
-    const filtered = allGroups.filter((g) => {
-      if (ui.meFilter === "todo") return g.meta?.key === "todo";
-      if (ui.meFilter === "mastered") return g.meta?.key === "mastered";
-      if (ui.meFilter === "saved") return g.starred.length || g.mine.length || g.myQ.length;
-      return true;
-    });
+    let filtered;
+    if (ui.meFilter === "visited") filtered = visitedList;
+    else {
+      filtered = allGroups.filter((g) => g.has).filter((g) => {
+        if (ui.meFilter === "todo") return g.meta?.key === "todo";
+        if (ui.meFilter === "mastered") return g.meta?.key === "mastered";
+        if (ui.meFilter === "saved") return g.hasSaved;
+        return true;
+      });
+    }
 
     const filterChip = (k, label) => `<button type="button" class="chip" data-action="me-filter" data-filter="${k}" aria-pressed="${ui.meFilter === k}">${label}</button>`;
     const snippet = (text, icon) => `<p class="text-[13px] leading-relaxed text-[#44403C] font-ed"><span class="mr-1">${icon}</span>${esc(text)}</p>`;
-    const list = filtered.length ? filtered.map(({ it, starred, mine, myQ }) => `<article class="card p-4 space-y-3">
+    const list = filtered.length ? filtered.map(({ it, starred, mine, myQ, note, visit }) => `<article class="card p-4 space-y-3">
         <a href="#/i/${encodeURIComponent(it.id)}" class="flex items-center justify-between gap-2 group">
           <div class="flex items-center gap-2 min-w-0">
             <span class="font-ed text-lg font-bold group-hover:underline truncate">${esc(it.name)}</span>
             ${uBadge(it.id)}
           </div>
-          <span class="text-[11px] text-[#9A958C] shrink-0">进入概念 →</span>
+          <span class="text-[11px] text-[#9A958C] shrink-0">${ui.meFilter === "visited" && visit ? fmtAgo(visit.lastAt) : "进入概念 →"}</span>
         </a>
+        ${ui.meFilter === "visited" && !starred.length && !mine.length && !note ? `<p class="text-xs text-[#6E6A61] line-clamp-2">${esc(it.def)}</p>` : ""}
+        ${note ? snippet(note, "🔒") : ""}
         ${starred.map((a) => snippet(a.text, "⭐")).join("")}
         ${mine.map((a) => snippet(a.text, "✍️")).join("")}
         ${myQ.map((q) => snippet(q.text, "💭")).join("")}
@@ -1861,16 +1945,20 @@
       : `<div class="card p-6 text-center text-sm text-[#8C867B]">${
         ui.meFilter === "todo" ? "当前没有「待死磕」概念（理解度 &lt; 50% 会自动归入此处）。"
           : ui.meFilter === "mastered" ? "还没有标记「已掌握」的概念（理解度滑至 ≥ 80% 自动归入）。"
-          : "还没有学习记录。<br>在概念页拖动理解度滑块、点 ☆ 收藏或发布比方，都会汇总到这里。"
+          : ui.meFilter === "visited" ? "还没有浏览足迹。去首页星图点开几个概念看看吧。"
+          : "还没有学习记录。<br>在概念页写批注、拖动理解度滑块、点 ☆ 收藏或发布比方，都会汇总到这里。"
       }</div>`;
 
     return `<section class="space-y-5">
       <header>
         <h1 class="font-ed text-2xl font-bold">我的</h1>
-        <p class="text-xs text-[#6E6A61] mt-0.5">待死磕清单、已掌握概念，以及收藏与创作记录</p>
+        <p class="text-xs text-[#6E6A61] mt-0.5">浏览足迹、待死磕清单、私人批注与收藏记录</p>
       </header>
 
       <div class="grid grid-cols-4 gap-2 text-center">
+        <button type="button" data-action="me-filter" data-filter="visited" class="card py-2.5 hover:border-[#1C1B18] transition">
+          <div class="text-lg font-bold">${visitedCount}</div><div class="text-[11px] text-[#8C867B]">看过</div>
+        </button>
         <button type="button" data-action="me-filter" data-filter="todo" class="card py-2.5 hover:border-[#1C1B18] transition">
           <div class="text-lg font-bold text-amber-800">${todo}</div><div class="text-[11px] text-[#8C867B]">待死磕</div>
         </button>
@@ -1880,16 +1968,14 @@
         <button type="button" data-action="me-filter" data-filter="saved" class="card py-2.5 hover:border-[#1C1B18] transition">
           <div class="text-lg font-bold">${starCount}</div><div class="text-[11px] text-[#8C867B]">收藏</div>
         </button>
-        <button type="button" data-action="me-filter" data-filter="saved" class="card py-2.5 hover:border-[#1C1B18] transition">
-          <div class="text-lg font-bold">${mineCount}</div><div class="text-[11px] text-[#8C867B]">我写的</div>
-        </button>
       </div>
 
       <div class="flex flex-wrap gap-1.5" role="group" aria-label="筛选我的记录">
         ${filterChip("all", "全部")}
+        ${filterChip("visited", `🕒 看过 (${visitedCount})`)}
         ${filterChip("todo", `📌 待死磕 (${todo})`)}
         ${filterChip("mastered", `✓ 已掌握 (${mastered})`)}
-        ${filterChip("saved", "⭐ 收藏与创作")}
+        ${filterChip("saved", "⭐ 批注与收藏")}
       </div>
 
       <div class="space-y-3">${list}</div>
@@ -2015,35 +2101,87 @@
     return null;
   }
 
-  async function runAiBrief(qId, apiKey) {
+  function buildExternalAiPrompt(it) {
+    const lines = [`我正在死磕概念「${it.name}」。`, `一句话定义：${it.def}`];
+    if (it.origin) {
+      const o = it.origin;
+      const parts = [o.source && `出处：${o.source}`, o.conflict && `矛盾：${o.conflict}`, o.mechanism && `解法机制：${o.mechanism}`, o.pitfall && `误区：${o.pitfall}`].filter(Boolean);
+      if (parts.length) lines.push(`核心溯源：\n- ${parts.join("\n- ")}`);
+    }
+    const u = USER.understanding[it.id];
+    if (u !== undefined) lines.push(`我目前的自评理解度：${u}%`);
+    const note = (USER.notes[it.id] || "").trim();
+    if (note) lines.push(`我的私人批注：\n${note}`);
+
+    const picked = it.answers.filter((a) => USER.starred[a.id] || a.mine);
+    const refMetaphors = (picked.length ? picked : rankAnswers(it).slice(0, 2)).map((a, i) => `${i + 1}. ${a.text}`);
+    if (refMetaphors.length) lines.push(`我重点看的比方：\n${refMetaphors.join("\n")}`);
+
+    const allQs = [...(it.followups || []), ...it.answers.flatMap((a) => a.questions || [])];
+    if (allQs.length) {
+      const qLines = allQs.map((q) => {
+        let s = `- 追问：${q.text}`;
+        if (q.aiReply) s += `\n  已看简答：${q.aiReply}`;
+        for (const m of (q.aiThread || [])) s += `\n  ${m.role === "user" ? "继续追问" : "AI答"}：${m.text}`;
+        return s;
+      });
+      lines.push(`我卡住或关注过的追问：\n${qLines.join("\n")}`);
+    }
+    lines.push("请不要再给我泛泛的基础科普。请直接顺着我的批注和追问卡点，用苏格拉底反问或具体反例带我往深处聊透。");
+    return lines.join("\n\n");
+  }
+
+  async function copyText(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = text; ta.style.cssText = "position:fixed;opacity:0";
+      document.body.appendChild(ta); ta.select();
+      const ok = document.execCommand("copy");
+      ta.remove();
+      return ok;
+    }
+  }
+
+  async function runAiBrief(qId, apiKey, followUpText = "") {
     const found = findQuestion(qId);
     if (!found) return;
     const { it, a, q } = found;
+    if (!Array.isArray(q.aiThread)) q.aiThread = [];
+    if (followUpText) {
+      q.aiThread.push({ role: "user", text: followUpText });
+      ui.aiFollowOpen = "";
+      saveDB();
+    }
     ui.aiBriefLoading[qId] = true;
     if (a) ui.cardQOpen[a.id] = true; else { ui.originOpen[it.id] = true; ui.conceptQOpen[it.id] = true; }
     render();
     try {
       const contextLine = a ? `所针对的具体比方：「${a.text}」\n` : "";
+      const msgs = [
+        { role: "system", content: "你是一位严谨凝练的学者。针对用户在某概念或具体比喻下的追问进行连续对话，直接切中要害、零寒暄、不用 Markdown。首轮简答控制在 120 字内，后续多轮追问控制在 200 字内。" },
+        { role: "user", content: `概念：「${it.name}」（定义：${it.def}）\n${contextLine}追问：${q.text}` }
+      ];
+      if (followUpText) {
+        if (q.aiReply) msgs.push({ role: "assistant", content: q.aiReply });
+        for (const m of q.aiThread) msgs.push({ role: m.role, content: m.text });
+      }
       const res = await fetch("https://api.deepseek.com/chat/completions", {
         method: "POST",
         headers: { "Content-Type": "application/json", "Authorization": `Bearer ${apiKey}` },
-        body: JSON.stringify({
-          model: "deepseek-chat",
-          temperature: 0.4,
-          messages: [
-            { role: "system", content: "你是一位严谨凝练的学者。针对用户在某概念或具体比喻下提出的追问，直接给出准确、硬核、零寒暄的科普简答，严格控制在 100 字以内，纯文本一段话输出，不用 Markdown。" },
-            { role: "user", content: `概念：「${it.name}」（定义：${it.def}）\n${contextLine}追问：${q.text}` }
-          ]
-        })
+        body: JSON.stringify({ model: "deepseek-chat", temperature: 0.4, messages: msgs })
       });
       if (!res.ok) throw new Error(`API ${res.status}`);
       const data = await res.json();
-      const reply = String(data?.choices?.[0]?.message?.content || "").trim().replace(/\s+/g, " ").slice(0, 130);
+      const reply = String(data?.choices?.[0]?.message?.content || "").trim().replace(/\s+/g, " ").slice(0, 260);
       if (!reply) throw new Error("返回为空");
-      q.aiReply = reply;
+      if (followUpText) q.aiThread.push({ role: "assistant", text: reply });
+      else { q.aiReply = reply; q.aiThread = []; }
       saveDB();
     } catch (err) {
-      toast(`AI 简答失败：${err.message}`);
+      toast(`AI 回答失败：${err.message}`);
     } finally {
       delete ui.aiBriefLoading[qId];
       if (route().page === "item" && route().id === it.id) render();
@@ -2165,8 +2303,29 @@
       ui.replyOpen = ui.replyOpen === id ? "" : id;
       render();
       if (ui.replyOpen) $(`[data-reply-form="${CSS.escape(id)}"] input`)?.focus();
+    } else if (act === "toggle-ai-follow") {
+      ui.aiFollowOpen = ui.aiFollowOpen === id ? "" : id;
+      render();
+      if (ui.aiFollowOpen) $(`[data-ai-follow="${CSS.escape(id)}"] input`)?.focus();
     } else if (act === "ai-brief") {
       requireApiKey((k) => runAiBrief(id, k));
+    } else if (act === "copy-ai-prompt") {
+      const it = DB.items.find((x) => x.id === id);
+      if (!it) return;
+      copyText(buildExternalAiPrompt(it)).then((ok) => {
+        toast(ok ? "已复制思考上下文，去你的 AI 里粘贴即可深聊" : "复制失败，请手动复制");
+      });
+    } else if (act === "sm-footprint") {
+      const vCount = DB.items.filter((it) => USER.visited[it.id]).length;
+      if (!ui.smFootprint && !vCount) return toast("还没有看过任何概念，先点开几个星点吧");
+      ui.smFootprint = !ui.smFootprint;
+      sm.focusId = null;
+      const btn = $("#sm-footprint-btn");
+      if (btn) {
+        btn.setAttribute("aria-pressed", String(ui.smFootprint));
+        btn.className = `absolute top-3 right-3 z-10 px-2.5 py-1.5 rounded-xl border text-[11px] font-medium backdrop-blur transition ${ui.smFootprint ? "bg-amber-400/20 border-amber-300/70 text-amber-200 shadow-[0_0_16px_rgba(251,191,36,0.25)]" : "bg-[#181B22]/90 border-white/10 text-[#C8C5BE] hover:text-white"}`;
+      }
+      applyStarHighlight();
     } else if (act === "gen-origin") {
       requireApiKey((k) => runGenOrigin(id, k));
     } else if (act === "home-view") {
@@ -2198,6 +2357,14 @@
       else $("#home-results").innerHTML = homeResults();
     }
     else if (t.id === "cat-search") { ui.catQuery = t.value; $("#cat-results").innerHTML = catList(route().id); }
+    else if (t.dataset.note) {
+      const id = t.dataset.note;
+      const v = t.value;
+      if (v.trim()) USER.notes[id] = v; else delete USER.notes[id];
+      saveUser();
+      const s = document.getElementById(`note-saved-${id}`);
+      if (s) s.textContent = v.trim() ? "· 已保存" : "";
+    }
     else if (t.dataset.understand) {
       const id = t.dataset.understand;
       const v = Number(t.value);
@@ -2253,6 +2420,13 @@
       ui.originOpen[itemId] = true;
       ui.conceptQOpen[itemId] = true;
       saveDB(); render(); toast("已在顶部溯源区发布概念追问");
+    } else if (f.dataset.aiFollow) {
+      e.preventDefault();
+      const qId = f.dataset.aiFollow;
+      const inp = f.querySelector("input[name='followText']");
+      const text = inp?.value.trim() || "";
+      if (!text) return;
+      requireApiKey((k) => runAiBrief(qId, k, text));
     } else if (f.dataset.replyForm) {
       e.preventDefault();
       const qId = f.dataset.replyForm;
