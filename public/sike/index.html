@@ -1387,39 +1387,97 @@
     applyStarTransform();
     applyStarHighlight();
 
-    // 拖拽平移 + 滚轮缩放 + 点击/悬停交互
-    let dragging = false, moved = false, sx = 0, sy = 0, stx = 0, sty = 0;
-    const zoomAt = (factor) => {
-      const nk = Math.max(0.55, Math.min(2.6, sm.k * factor));
+    // 单指/鼠标拖拽平移 + 手机双指捏合缩放 + 滚轮定点缩放 + 点击/悬停交互
+    const pointers = new Map();
+    let moved = false, sx = 0, sy = 0, stx = 0, sty = 0, pinch = null;
+
+    const clientToSvg = (cx, cy) => {
+      const rect = svg.getBoundingClientRect();
+      const scale = Math.max(1160 / Math.max(1, rect.width), 720 / Math.max(1, rect.height));
+      const offX = (rect.width - 1160 / scale) / 2;
+      const offY = (rect.height - 720 / scale) / 2;
+      return { x: (cx - rect.left - offX) * scale, y: (cy - rect.top - offY) * scale, scale };
+    };
+
+    const zoomAt = (factor, ox = 580, oy = 360) => {
+      const nk = Math.max(0.55, Math.min(4.2, sm.k * factor));
       const ratio = nk / sm.k;
-      sm.tx = 580 - (580 - sm.tx) * ratio;
-      sm.ty = 360 - (360 - sm.ty) * ratio;
+      sm.tx = ox - (ox - sm.tx) * ratio;
+      sm.ty = oy - (oy - sm.ty) * ratio;
       sm.k = nk;
       applyStarTransform();
     };
 
+    const startPinch = () => {
+      const [p1, p2] = [...pointers.values()];
+      if (!p1 || !p2) return;
+      pinch = {
+        dist: Math.hypot(p2.x - p1.x, p2.y - p1.y) || 1,
+        mid: clientToSvg((p1.x + p2.x) / 2, (p1.y + p2.y) / 2),
+        k: sm.k, tx: sm.tx, ty: sm.ty
+      };
+      moved = true;
+    };
+
+    stage.addEventListener("gesturestart", (e) => e.preventDefault(), { passive: false });
+    stage.addEventListener("gesturechange", (e) => e.preventDefault(), { passive: false });
+
     stage.onpointerdown = (e) => {
       if (e.target.closest("button, a")) return;
-      dragging = true; moved = false;
-      sx = e.clientX; sy = e.clientY; stx = sm.tx; sty = sm.ty;
-      stage.classList.add("dragging");
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.size === 1) {
+        moved = false; pinch = null;
+        sx = e.clientX; sy = e.clientY; stx = sm.tx; sty = sm.ty;
+        stage.classList.add("dragging");
+      } else if (pointers.size === 2) {
+        startPinch();
+      }
     };
+
     stage.onpointermove = (e) => {
-      if (!dragging) return;
-      const dx = e.clientX - sx, dy = e.clientY - sy;
-      if (Math.hypot(dx, dy) > 4) moved = true;
-      const rect = svg.getBoundingClientRect();
-      const scaleX = 1160 / Math.max(1, rect.width);
-      const scaleY = 720 / Math.max(1, rect.height);
-      const scale = Math.max(scaleX, scaleY);
-      sm.tx = stx + dx * scale;
-      sm.ty = sty + dy * scale;
-      applyStarTransform();
+      if (!pointers.has(e.pointerId)) return;
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.size >= 2) {
+        if (!pinch) startPinch();
+        const [p1, p2] = [...pointers.values()];
+        const curDist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+        const curMid = clientToSvg((p1.x + p2.x) / 2, (p1.y + p2.y) / 2);
+        const nk = Math.max(0.55, Math.min(4.2, pinch.k * (curDist / Math.max(10, pinch.dist))));
+        const ratio = nk / pinch.k;
+        sm.tx = curMid.x - (pinch.mid.x - pinch.tx) * ratio;
+        sm.ty = curMid.y - (pinch.mid.y - pinch.ty) * ratio;
+        sm.k = nk;
+        moved = true;
+        applyStarTransform();
+      } else if (pointers.size === 1) {
+        const dx = e.clientX - sx, dy = e.clientY - sy;
+        if (Math.hypot(dx, dy) > 4) moved = true;
+        const { scale } = clientToSvg(e.clientX, e.clientY);
+        sm.tx = stx + dx * scale;
+        sm.ty = sty + dy * scale;
+        applyStarTransform();
+      }
     };
-    const endDrag = () => { dragging = false; stage.classList.remove("dragging"); };
-    stage.onpointerup = endDrag;
-    stage.onpointercancel = endDrag;
-    stage.onwheel = (e) => { e.preventDefault(); zoomAt(e.deltaY < 0 ? 1.14 : 0.88); };
+
+    const endPointer = (e) => {
+      pointers.delete(e.pointerId);
+      if (pointers.size === 1) {
+        // 双指松开一只手指时，无缝切回单指平移，防止画面跳动
+        const [rem] = [...pointers.values()];
+        pinch = null;
+        sx = rem.x; sy = rem.y; stx = sm.tx; sty = sm.ty;
+      } else if (pointers.size === 0) {
+        pinch = null;
+        stage.classList.remove("dragging");
+      }
+    };
+    stage.onpointerup = endPointer;
+    stage.onpointercancel = endPointer;
+    stage.onwheel = (e) => {
+      e.preventDefault();
+      const pt = clientToSvg(e.clientX, e.clientY);
+      zoomAt(e.deltaY < 0 ? 1.14 : 0.88, pt.x, pt.y);
+    };
 
     const isTouch = matchMedia("(pointer: coarse)").matches;
     svg.onmouseover = (e) => {
