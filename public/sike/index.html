@@ -95,11 +95,15 @@
     /* 老师红笔改卷子式批注层（手写划线 + 任意位置彩字） */
     .font-hand { font-family: "Kaiti SC", "STKaiti", "KaiTi", "DFKai-SB", "FangSong", cursive, serif; }
     .exam-paper { position: relative; }
-    .ink-canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 20; pointer-events: none; }
+    .ink-canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 20; pointer-events: none; transition: opacity .15s ease; }
     .ink-canvas.pen-draw { pointer-events: auto; touch-action: none; cursor: crosshair; }
     .ink-canvas.pen-erase { pointer-events: auto; touch-action: none; cursor: cell; }
     .ink-canvas.pen-text { pointer-events: auto; cursor: text; }
-    .paper-notes-layer { position: absolute; inset: 0; z-index: 21; pointer-events: none; overflow: visible; }
+    .paper-notes-layer { position: absolute; inset: 0; z-index: 21; pointer-events: none; overflow: visible; transition: opacity .15s ease; }
+    .exam-paper.marks-hidden .ink-canvas,
+    .exam-paper.marks-hidden .paper-notes-layer { opacity: 0 !important; pointer-events: none !important; }
+    /* 卡片操作按钮与池子开关始终浮于批注画布之上：开启批注时点评论依然是评论，绝不误变批注 */
+    .paper-controls { position: relative; z-index: 32; }
     .paper-note {
       position: absolute;
       max-width: min(230px, 66vw);
@@ -167,6 +171,7 @@
   const DB_KEY = "sike_v2_db";
   const USER_KEY = "sike_v2_user";
   const DS_KEY = "sike_v2_deepseek_key";
+  const REV_KEY = "sike_v2_reviewer_cfg";
   const DAY = 864e5;
   const RECENT_DAYS = 30;
 
@@ -811,26 +816,45 @@
   }
 
   function hydrateSeedItem(it, k, now) {
+    const answers = it.ans.map((a, i) => {
+      const id = `${it.id}-${i + 1}`;
+      return {
+        id, text: a[0], isAI: a[1], author: a[2] || "AI",
+        likes: [],
+        questions: [],
+        createdAt: now - 10 * DAY + i * 3600e3
+      };
+    });
+    const cardFollowups = [];
+    it.ans.forEach((a, i) => {
+      const aid = `${it.id}-${i + 1}`;
+      (a[4] || []).forEach((q) => {
+        cardFollowups.push({
+          id: q.id,
+          text: q.text,
+          author: q.author,
+          aiReply: q.aiReply || "",
+          quoteId: aid,
+          quoteText: a[0],
+          createdAt: now - DAY,
+          replies: (q.replies || []).map((r) => ({ ...r, createdAt: now - DAY }))
+        });
+      });
+    });
     return {
       id: it.id, cat: it.cat, name: it.name, def: it.def,
       wiki: it.wiki || "", baike: it.baike || "",
       origin: it.origin ? { ...it.origin } : null,
       related: [...(it.related || [])],
-      followups: (it.followups || []).map((f) => ({
-        id: f.id, text: f.text, author: f.author, aiReply: f.aiReply || "", createdAt: now - 2 * DAY,
-        replies: (f.replies || []).map((r) => ({ ...r, createdAt: now - DAY }))
-      })),
+      followups: [
+        ...(it.followups || []).map((f) => ({
+          id: f.id, text: f.text, author: f.author, aiReply: f.aiReply || "", createdAt: now - 2 * DAY,
+          replies: (f.replies || []).map((r) => ({ ...r, createdAt: now - DAY }))
+        })),
+        ...cardFollowups
+      ],
       createdAt: now - (SEED_ITEMS.length - k) * 5 * DAY,
-      answers: it.ans.map((a, i) => {
-        const id = `${it.id}-${i + 1}`;
-        return {
-          id, text: a[0], isAI: a[1], author: a[2] || "AI",
-          likes: [], // 全员 0 赞公平起步
-          critiques: (a[3] || []).map((c) => ({ ...c, createdAt: now - DAY })),
-          questions: (a[4] || []).map((q) => ({ ...q, aiReply: q.aiReply || "", replies: q.replies || [], createdAt: now - DAY })),
-          createdAt: now - 10 * DAY + i * 3600e3
-        };
-      })
+      answers
     };
   }
 
@@ -840,7 +864,7 @@
   function buildSeed() {
     const now = Date.now();
     return {
-      version: 7,
+      version: 8,
       cats: SEED_CATS.map((c) => ({ ...c })),
       items: SEED_ITEMS.map((it, k) => hydrateSeedItem(it, k, now))
     };
@@ -986,10 +1010,24 @@
       if (!Array.isArray(it.answers)) it.answers = [];
       for (const a of it.answers) {
         if (!Array.isArray(a.likes)) a.likes = [];
-        if (!Array.isArray(a.questions)) a.questions = [];
+        // 将旧版分散在单张比方卡片内部的评论，自动合并到统一评论流并带上所引用的比方
+        if (Array.isArray(a.questions) && a.questions.length) {
+          for (const q of a.questions) {
+            if (!it.followups.some((f) => f.id === q.id)) {
+              it.followups.push({
+                ...q,
+                quoteId: q.quoteId || a.id,
+                quoteText: q.quoteText || a.text
+              });
+            }
+          }
+          a.questions = [];
+        } else {
+          a.questions = [];
+        }
       }
     }
-    db.version = 7;
+    db.version = 8;
     return db;
   }
 
@@ -1127,17 +1165,45 @@
     { hex: "#059669", name: "绿笔" }
   ];
 
+  const REVIEWER_PRESETS = {
+    ds_reasoner: { label: "DeepSeek-R1 推理模型（复用上方 Key）", url: "https://api.deepseek.com/chat/completions", model: "deepseek-reasoner", reuseDs: true },
+    qwen: { label: "通义千问 Qwen（百炼）", url: "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions", model: "qwen-plus" },
+    kimi: { label: "Kimi（Moonshot）", url: "https://api.moonshot.cn/v1/chat/completions", model: "moonshot-v1-8k" },
+    glm: { label: "智谱 GLM", url: "https://open.bigmodel.cn/api/paas/v4/chat/completions", model: "glm-4-plus" },
+    custom: { label: "自定义 OpenAI 兼容接口（GPT / Gemini 等）", url: "https://api.openai.com/v1/chat/completions", model: "gpt-4o-mini" }
+  };
+
+  function loadReviewerCfg() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(REV_KEY) || "null");
+      const preset = REVIEWER_PRESETS[raw?.preset] ? raw.preset : "ds_reasoner";
+      const def = REVIEWER_PRESETS[preset];
+      return {
+        preset,
+        url: String(raw?.url || def.url).trim(),
+        model: String(raw?.model || def.model).trim(),
+        key: String(raw?.key || "").trim()
+      };
+    } catch {
+      return { preset: "ds_reasoner", url: REVIEWER_PRESETS.ds_reasoner.url, model: REVIEWER_PRESETS.ds_reasoner.model, key: "" };
+    }
+  }
+  function saveReviewerCfg(cfg) { localStorage.setItem(REV_KEY, JSON.stringify(cfg)); }
+
   const ui = {
     homeView: "starmap",     // 'starmap' | 'cats'
     smFootprint: false,
     homeQuery: "", catQuery: "", catSort: "hot",
     originOpen: {},          // itemId -> bool
-    cardCommentOpen: {},     // answerId -> bool (论坛式卡片评论开关)
+    poolOpen: {},            // itemId -> bool（「随便看看」比方池展开全部）
+    commentQuote: null,      // { itemId, ansId, text } 当前评论引用的比方
     replyOpen: "",           // commentId
     penOpen: false,          // 概念页「🖊️ 批注笔」工具条开关
+    hideMarks: false,        // 一键隐藏卷面批注（防遮挡原文）
     penTool: "draw",         // 'draw' | 'text' | 'erase'
     penColor: "#DC2626",     // 默认老师改卷红笔
     batchAiRunning: false,
+    batchAiStop: false,
     batchAiLogs: [],
     meFilter: "all"
   };
@@ -1825,20 +1891,35 @@
     </section>`;
   }
 
-  // ------------------------- ③ 概念详情页（试卷红笔批注 vs 标准论坛评论） -------------------------
-  function forumCommentItemHtml(q, itemId) {
+  // ------------------------- ③ 概念详情页（试卷红笔批注 vs 可引用比方的论坛评论） -------------------------
+  function answerRankTag(it, ansId) {
+    if (!ansId) return "";
+    const ranked = rankAnswers(it);
+    const idx = ranked.findIndex((a) => a.id === ansId);
+    if (idx < 0) return "原比方";
+    return idx < 3 ? `TOP ${idx + 1}` : `#${idx + 1}`;
+  }
+
+  function forumCommentItemHtml(q, it) {
     const replyOpen = ui.replyOpen === q.id;
+    const liveAns = q.quoteId ? (it.answers || []).find((a) => a.id === q.quoteId) : null;
+    const qText = liveAns ? liveAns.text : (q.quoteText || "");
+    const qTag = q.quoteId ? answerRankTag(it, q.quoteId) : (qText ? "比方" : "");
+
     return `<div class="py-2.5 border-b border-[#ECE9E1] last:border-b-0 space-y-1.5" data-q="${esc(q.id)}">
       <div class="flex items-center justify-between gap-2 text-[11px] text-[#8C867B]">
         <span class="font-medium text-[#57534E]">${esc(fmtHandle(q.author))}</span>
         <button type="button" class="hover:text-[#1C1B18] transition" data-action="toggle-reply" data-id="${esc(q.id)}">回复</button>
       </div>
+      ${qText ? `<blockquote class="px-2.5 py-1.5 rounded-lg bg-[#F2EFE9] border-l-2 border-[#9A958C] text-[11px] text-[#57534E] line-clamp-2">
+        <span class="font-mono font-semibold text-[#292524]">❝ ${esc(qTag)}</span> ${esc(qText)}
+      </blockquote>` : ""}
       <p class="text-xs sm:text-[13px] text-[#1C1B18] leading-relaxed whitespace-pre-wrap">${esc(q.text)}</p>
       ${q.aiReply ? `<div class="rounded-lg bg-[#EFECE6]/80 px-2.5 py-1.5 text-xs text-[#57534E] leading-relaxed">${esc(q.aiReply)}</div>` : ""}
       ${q.replies?.length ? `<div class="pl-3 border-l-2 border-[#E5E2DA] space-y-1 pt-0.5">
         ${q.replies.map((rp) => `<p class="text-xs leading-relaxed text-[#44403C]"><span class="text-[#8C867B] font-medium">${esc(fmtHandle(rp.author))}：</span>${esc(rp.text)}</p>`).join("")}
       </div>` : ""}
-      <form class="${replyOpen ? "flex" : "hidden"} items-center gap-1.5 pt-1" data-reply-form="${esc(q.id)}" data-item="${esc(itemId)}">
+      <form class="${replyOpen ? "flex" : "hidden"} items-center gap-1.5 pt-1" data-reply-form="${esc(q.id)}" data-item="${esc(it.id)}">
         <input type="text" name="replyText" maxlength="180" required placeholder="回复 ${esc(fmtHandle(q.author))}…"
           class="flex-1 min-w-0 bg-[#FCFBF9] text-[#1C1B18] border border-[#D4CFC3] rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-[#1C1B18]">
         <button type="submit" class="text-xs px-3 py-1.5 rounded-lg bg-[#1C1B18] text-[#F7F6F2] font-medium shrink-0">发送</button>
@@ -1865,11 +1946,11 @@
     return `<details id="origin-drawer" data-item="${esc(it.id)}" ${isOpen ? "open" : ""} class="${pend ? "bg-[#26231D] ring-1 ring-amber-400/40" : "bg-[#1C1B18]"} text-[#F7F6F2] rounded-2xl overflow-hidden shadow-sm">
       <summary class="px-4 py-3.5 cursor-pointer select-none flex items-start justify-between gap-3">
         <span class="font-ed text-base leading-relaxed">${esc(summaryText)}</span>
-        <span class="shrink-0 text-[11px] text-[#A8A29E] font-mono pt-1 whitespace-nowrap"><span class="fold-arrow inline-block transition-transform">⌄</span> ${pend ? "百科" : "溯源"}</span>
+        <span class="paper-controls shrink-0 text-[11px] text-[#A8A29E] font-mono pt-1 whitespace-nowrap"><span class="fold-arrow inline-block transition-transform">⌄</span> ${pend ? "百科" : "溯源"}</span>
       </summary>
       <div class="px-4 pb-3.5 pt-3 border-t border-white/10 space-y-3">
         ${body}
-        <div class="${body ? "pt-2.5 border-t border-white/10" : ""} flex items-center gap-3 text-[11px] text-[#A8A29E]">
+        <div class="${body ? "pt-2.5 border-t border-white/10" : ""} paper-controls flex items-center gap-3 text-[11px] text-[#A8A29E]">
           <a href="${wikiUrl}" target="_blank" rel="noopener noreferrer" class="text-[#E7E5E4] hover:text-white underline underline-offset-4">维基百科 ↗</a>
           <a href="${baikeUrl}" target="_blank" rel="noopener noreferrer" class="text-[#E7E5E4] hover:text-white underline underline-offset-4">百度百科 ↗</a>
         </div>
@@ -1877,40 +1958,25 @@
     </details>`;
   }
 
-  function cardForumCommentsHtml(a, itemId) {
-    if (!ui.cardCommentOpen[a.id]) return "";
-    const pubList = a.questions || [];
-    return `<div class="pt-2 border-t border-[#ECE9E1] space-y-2">
-      ${pubList.length ? `<div>${pubList.map((q) => forumCommentItemHtml(q, itemId)).join("")}</div>` : ""}
-      <form data-card-comment="${esc(a.id)}" data-item="${esc(itemId)}" class="flex items-center gap-2 pt-1">
-        <input type="text" name="commentText" maxlength="300" required placeholder="写评论…"
-          class="flex-1 min-w-0 bg-[#F7F6F2] border border-[#D4CFC3] focus:border-[#1C1B18] focus:bg-[#FCFBF9] rounded-xl px-3 py-1.5 text-xs sm:text-sm focus:outline-none">
-        <button type="submit" class="text-xs px-3 py-1.5 rounded-xl bg-[#1C1B18] text-[#F7F6F2] font-medium shrink-0">发送</button>
-      </form>
-    </div>`;
-  }
-
-  function answerCard(a, itemId, label) {
+  function answerCard(a, it, label) {
     const mine = !!a.mine;
     const liked = !!USER.liked[a.id];
     const starred = !!USER.starred[a.id];
-    const pubCount = (a.questions || []).length;
-    const cOpen = !!ui.cardCommentOpen[a.id];
+    const quoteCount = (it.followups || []).filter((q) => q.quoteId === a.id).length;
 
     return `<article class="card p-4 space-y-3" data-answer="${esc(a.id)}" data-block-id="ans:${esc(a.id)}">
       ${label ? `<div class="text-[11px] font-mono text-[#9A958C]">${label}</div>` : ""}
       <p class="font-ed text-[15px] leading-relaxed whitespace-pre-wrap">${esc(a.text)}</p>
-      <div class="flex items-center justify-end gap-1 text-xs">
+      <div class="paper-controls flex items-center justify-end gap-1 text-xs">
         ${mine ? `<span class="text-[11px] text-[#9A958C] mr-auto">✍️ 我写的</span>` : ""}
         <button type="button" class="icon-btn" data-action="like" data-id="${esc(a.id)}" aria-pressed="${liked}" aria-label="点赞">
           <span>👍</span><span class="font-mono">${a.likes.length}</span>
         </button>
-        <button type="button" class="icon-btn" data-action="toggle-card-comment" data-id="${esc(a.id)}" aria-pressed="${cOpen}" aria-label="评论">
-          <span>💬</span>${pubCount ? `<span class="font-mono">${pubCount}</span>` : ""}
+        <button type="button" class="icon-btn" data-action="quote-comment" data-id="${esc(a.id)}" aria-label="引用此比方发表评论">
+          <span>💬</span>${quoteCount ? `<span class="font-mono">${quoteCount}</span>` : ""}
         </button>
         <button type="button" class="icon-btn" data-action="star" data-id="${esc(a.id)}" aria-pressed="${starred}" aria-label="收藏">${starred ? "⭐" : "☆"}</button>
       </div>
-      ${cardForumCommentsHtml(a, itemId)}
     </article>`;
   }
 
@@ -1918,18 +1984,29 @@
     const st = ensureRand(item);
     const pool = randPool(item);
     if (!pool.length) return "";
+    const openAll = !!ui.poolOpen[item.id];
     const cur = pool.find((a) => a.id === st.hist[st.idx]);
-    return `<div class="space-y-2">
-      <div class="flex items-center justify-between">
-        <span class="text-xs font-semibold text-[#44403C]">🎲 随便看看</span>
-        <div class="flex items-center gap-1">
+    const curRankIdx = cur ? pool.indexOf(cur) : 0;
+
+    return `<div class="space-y-2.5">
+      <div class="paper-controls flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="text-xs font-semibold text-[#44403C]">🎲 比方池 <span class="font-mono font-normal text-[#9A958C]">${pool.length}</span></span>
+          <button type="button" data-action="toggle-pool" data-id="${esc(item.id)}"
+            class="text-[11px] px-2 py-0.5 rounded-lg border border-[#D4CFC3] bg-[#FCFBF9] hover:border-[#1C1B18] text-[#44403C] transition">
+            ${openAll ? "收起 ⌃" : "展开全部 ⌄"}
+          </button>
+        </div>
+        ${openAll ? "" : `<div class="flex items-center gap-1">
           <button type="button" class="icon-btn" data-action="rand-prev" ${st.idx <= 0 ? "disabled style='opacity:.35'" : ""} aria-label="上一条">←</button>
           <span class="text-[11px] font-mono text-[#9A958C]">${st.idx + 1}/${st.hist.length}</span>
           <button type="button" class="icon-btn" data-action="rand-next" aria-label="下一条">→</button>
           <button type="button" class="icon-btn border border-[#D4CFC3]" data-action="rand-new">换一条</button>
-        </div>
+        </div>`}
       </div>
-      ${cur ? answerCard(cur, item.id) : ""}
+      ${openAll
+        ? `<div class="space-y-2.5">${pool.map((a, idx) => answerCard(a, item, `#${idx + 4}`)).join("")}</div>`
+        : (cur ? answerCard(cur, item, `#${curRankIdx + 4}`) : "")}
     </div>`;
   }
 
@@ -1998,15 +2075,60 @@
     </div>`;
   }
 
+  function topPenControlsHtml(itemId) {
+    const sheet = getSheet(itemId);
+    const markCount = sheet.strokes.length + sheet.notes.length;
+    const hideBtn = (markCount > 0 || ui.hideMarks) ? `<button type="button" data-action="toggle-hide-marks" aria-pressed="${ui.hideMarks}"
+      class="text-xs px-2.5 py-1.5 rounded-xl border font-medium transition ${
+        ui.hideMarks
+          ? "bg-amber-100 border-amber-400 text-amber-950"
+          : "bg-[#FCFBF9] border-[#D4CFC3] text-[#57534E] hover:border-[#1C1B18]"
+      }">${ui.hideMarks ? "🙈 显示批注" : "👁️ 隐藏"}</button>` : "";
+
+    return `${hideBtn}
+      <button type="button" data-action="toggle-pen" aria-pressed="${ui.penOpen}"
+        class="text-xs px-3 py-1.5 rounded-xl border font-medium transition ${
+          ui.penOpen
+            ? "bg-[#DC2626] border-[#DC2626] text-white shadow-sm"
+            : (markCount ? "bg-rose-50/80 border-rose-300 text-[#DC2626]" : "bg-[#FCFBF9] border-[#D4CFC3] text-[#292524] hover:border-[#1C1B18]")
+        }">
+        🖊️ 批注${markCount ? ` <span class="font-mono">${markCount}</span>` : ""}
+      </button>`;
+  }
+
   function conceptForumBox(it) {
     const pubList = it.followups || [];
-    return `<div class="card p-4 space-y-3">
-      <div class="text-xs font-semibold text-[#44403C]">💬 评论 ${pubList.length ? `<span class="font-mono font-normal text-[#9A958C]">${pubList.length}</span>` : ""}</div>
-      ${pubList.length ? `<div>${pubList.map((q) => forumCommentItemHtml(q, it.id)).join("")}</div>` : ""}
-      <form data-concept-comment="${esc(it.id)}" class="flex items-center gap-2">
-        <input type="text" name="commentText" maxlength="300" required placeholder="发表评论…"
-          class="flex-1 min-w-0 bg-[#F7F6F2] border border-[#D4CFC3] focus:border-[#1C1B18] focus:bg-[#FCFBF9] rounded-xl px-3 py-2 text-xs sm:text-sm focus:outline-none">
-        <button type="submit" class="text-xs px-3.5 py-2 rounded-xl bg-[#1C1B18] text-[#F7F6F2] font-medium shrink-0">发送</button>
+    const ranked = rankAnswers(it);
+    const activeQuote = ui.commentQuote && ui.commentQuote.itemId === it.id ? ui.commentQuote : null;
+    const qTag = activeQuote ? answerRankTag(it, activeQuote.ansId) : "";
+
+    const quoteSelector = ranked.length ? `<select id="comment-quote-select" data-item="${esc(it.id)}"
+      class="max-w-full bg-[#F7F6F2] border border-[#DFDCD2] rounded-lg px-2 py-1 text-[11px] text-[#57534E] focus:outline-none focus:border-[#1C1B18]">
+      <option value="">❝ 引用比方（可选）…</option>
+      ${ranked.map((a, idx) => {
+        const tag = idx < 3 ? `TOP ${idx + 1}` : `#${idx + 1}`;
+        const short = a.text.length > 22 ? a.text.slice(0, 22) + "…" : a.text;
+        return `<option value="${esc(a.id)}" ${activeQuote?.ansId === a.id ? "selected" : ""}>[${tag}] ${esc(short)}</option>`;
+      }).join("")}
+    </select>` : "";
+
+    return `<div id="concept-forum" class="card p-4 space-y-3">
+      <div class="flex items-center justify-between gap-2">
+        <div class="text-xs font-semibold text-[#44403C]">💬 评论 ${pubList.length ? `<span class="font-mono font-normal text-[#9A958C]">${pubList.length}</span>` : ""}</div>
+        ${quoteSelector}
+      </div>
+      ${pubList.length ? `<div>${pubList.map((q) => forumCommentItemHtml(q, it)).join("")}</div>` : ""}
+      <form data-concept-comment="${esc(it.id)}" class="space-y-2">
+        ${activeQuote ? `<div class="flex items-start justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-[#F2EFE9] border-l-2 border-[#1C1B18] text-xs text-[#44403C]">
+          <p class="line-clamp-2"><span class="font-mono font-semibold text-[#1C1B18]">❝ ${esc(qTag)}</span> ${esc(activeQuote.text)}</p>
+          <button type="button" data-action="clear-quote" class="text-[#8C867B] hover:text-[#1C1B18] font-bold leading-none px-1" aria-label="取消引用">&times;</button>
+        </div>` : ""}
+        <div class="flex items-center gap-2">
+          <input id="concept-comment-input" type="text" name="commentText" maxlength="300" required
+            placeholder="${activeQuote ? `评论 ${qTag}…` : "发表评论…"}"
+            class="flex-1 min-w-0 bg-[#F7F6F2] border border-[#D4CFC3] focus:border-[#1C1B18] focus:bg-[#FCFBF9] rounded-xl px-3 py-2 text-xs sm:text-sm focus:outline-none">
+          <button type="submit" class="text-xs px-3.5 py-2 rounded-xl bg-[#1C1B18] text-[#F7F6F2] font-medium shrink-0">发送</button>
+        </div>
       </form>
     </div>`;
   }
@@ -2020,21 +2142,12 @@
     const ranked = rankAnswers(it); const top = ranked.slice(0, 3);
     const backHref = pend ? `#/` : `#/c/${encodeURIComponent(it.cat)}`;
     const backLabel = pend ? "首页" : (c?.name || "首页");
-    const sheet = getSheet(it.id);
-    const markCount = sheet.strokes.length + sheet.notes.length;
 
     return `<section class="space-y-4">
       <div class="flex items-center justify-between gap-2">
         <a href="${backHref}" class="text-xs text-[#6E6A61] hover:text-[#1C1B18]">← ${esc(backLabel)}</a>
         <div class="flex items-center gap-1.5">
-          <button type="button" data-action="toggle-pen" aria-pressed="${ui.penOpen}"
-            class="text-xs px-3 py-1.5 rounded-xl border font-medium transition ${
-              ui.penOpen
-                ? "bg-[#DC2626] border-[#DC2626] text-white shadow-sm"
-                : (markCount ? "bg-rose-50/80 border-rose-300 text-[#DC2626]" : "bg-[#FCFBF9] border-[#D4CFC3] text-[#292524] hover:border-[#1C1B18]")
-            }">
-            🖊️ 批注${markCount ? ` <span class="font-mono">${markCount}</span>` : ""}
-          </button>
+          <span id="top-pen-controls" class="inline-flex items-center gap-1.5">${topPenControlsHtml(it.id)}</span>
           <button type="button" data-action="copy-ai-prompt" data-id="${esc(it.id)}"
             class="text-xs px-3 py-1.5 rounded-xl border border-[#D4CFC3] bg-[#FCFBF9] hover:border-[#1C1B18] text-[#292524] font-medium transition">
             📋 复制给 AI
@@ -2044,8 +2157,8 @@
 
       ${penToolbarHtml(it.id)}
 
-      <!-- 试卷区：支持红笔直接在任意位置划线圈点 + 点击任意位置输入彩字批注 -->
-      <div id="exam-paper" class="exam-paper space-y-5 ${ui.penOpen ? "pen-active" : ""}" data-paper-item="${esc(it.id)}">
+      <!-- 试卷区：支持红笔任意位置划线 + 落笔打彩字；可一键隐藏不挡字；点卡片 💬 始终是公开引用评论 -->
+      <div id="exam-paper" class="exam-paper space-y-5 ${ui.penOpen ? "pen-active" : ""} ${ui.hideMarks ? "marks-hidden" : ""}" data-paper-item="${esc(it.id)}">
         <header class="space-y-3" data-block-id="header">
           <div class="flex items-center justify-between gap-2">
             <div class="flex flex-wrap items-center gap-2">
@@ -2059,12 +2172,12 @@
 
         ${top.length ? `<div id="top-block" class="space-y-3">
           <h2 class="text-xs font-semibold text-[#44403C]">🏆 TOP 3</h2>
-          ${top.map((a, i) => answerCard(a, it.id, `TOP ${i + 1}`)).join("")}
+          ${top.map((a, i) => answerCard(a, it, `TOP ${i + 1}`)).join("")}
         </div>` : `<div class="card border-dashed border-[#D4CFC3] p-5 text-center text-sm text-[#8C867B]">暂无比方</div>`}
 
         ${ranked.length > 3 ? `<div id="rand-block" class="pt-3 border-t border-dashed border-[#D6D3C9]">${randomBlock(it)}</div>` : ""}
 
-        <canvas id="ink-canvas" class="ink-canvas ${ui.penOpen ? `pen-${ui.penTool}` : ""}"></canvas>
+        <canvas id="ink-canvas" class="ink-canvas ${ui.penOpen && !ui.hideMarks ? `pen-${ui.penTool}` : ""}"></canvas>
         <div id="paper-notes-layer" class="paper-notes-layer"></div>
       </div>
 
@@ -2246,10 +2359,8 @@
   function refreshPenBadge(itemId) {
     const sh = getSheet(itemId);
     const cnt = sh.strokes.length + sh.notes.length;
-    const btn = $('[data-action="toggle-pen"]');
-    if (btn && !btn.textContent.includes("完成")) {
-      btn.innerHTML = `🖊️ 批注${cnt ? ` <span class="font-mono">${cnt}</span>` : ""}`;
-    }
+    const wrap = $("#top-pen-controls");
+    if (wrap) wrap.innerHTML = topPenControlsHtml(itemId);
     const undoBtn = $('[data-action="pen-undo"]');
     if (undoBtn) {
       undoBtn.disabled = !cnt;
@@ -2579,39 +2690,71 @@
             <input id="set-handle" value="${esc(USER.handle)}" maxlength="16" class="w-full bg-[#FCFBF9] border border-[#D4CFC3] rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-[#1C1B18]">
           </label>
 
-          <div class="pt-3 border-t border-dashed border-[#DFDCD2] space-y-3">
-            <div class="text-xs font-bold text-[#292524]">🛠️ 站长 AI 整合（待整理 ${pList.length}）</div>
+          ${(() => {
+            const rev = loadReviewerCfg();
+            const isReuse = REVIEWER_PRESETS[rev.preset]?.reuseDs;
+            const isCustom = rev.preset === "custom";
+            const classifiedCount = DB.items.filter((x) => !isPending(x)).length;
+            return `<div class="pt-3 border-t border-dashed border-[#DFDCD2] space-y-3">
+              <div class="text-xs font-bold text-[#292524]">🛠️ 站长双 AI 整合与巡检</div>
 
-            ${pList.length ? `<div class="flex flex-wrap gap-1.5">
-              ${pList.map((it) => `<span class="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-300 text-amber-950">
-                <a href="#/i/${encodeURIComponent(it.id)}" class="hover:underline">${esc(it.name)}</a>
-                <button type="button" data-action="del-pending" data-id="${esc(it.id)}" class="ml-0.5 text-amber-700 hover:text-rose-600 font-bold leading-none" aria-label="移除">&times;</button>
-              </span>`).join("")}
-            </div>` : ""}
+              ${pList.length ? `<div class="flex flex-wrap gap-1.5">
+                ${pList.map((it) => `<span class="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-300 text-amber-950">
+                  <a href="#/i/${encodeURIComponent(it.id)}" class="hover:underline">${esc(it.name)}</a>
+                  <button type="button" data-action="del-pending" data-id="${esc(it.id)}" class="ml-0.5 text-amber-700 hover:text-rose-600 font-bold leading-none" aria-label="移除">&times;</button>
+                </span>`).join("")}
+              </div>` : ""}
 
-            <label class="block">
-              <span class="block text-xs text-[#6E6A61] mb-1">DeepSeek API Key</span>
-              <input id="set-key" type="password" autocomplete="off" value="${esc(localStorage.getItem(DS_KEY) || "")}" placeholder="sk-..." class="w-full bg-[#FCFBF9] border border-[#D4CFC3] rounded-xl px-3 py-2 text-sm font-mono focus:outline-none focus:border-[#1C1B18]">
-            </label>
+              <label class="block">
+                <span class="block text-xs text-[#6E6A61] mb-1">① 撰稿 AI · DeepSeek API Key</span>
+                <input id="set-key" type="password" autocomplete="off" value="${esc(localStorage.getItem(DS_KEY) || "")}" placeholder="sk-..." class="w-full bg-[#FCFBF9] border border-[#D4CFC3] rounded-xl px-3 py-2 text-sm font-mono focus:outline-none focus:border-[#1C1B18]">
+              </label>
 
-            <label class="flex items-center justify-between gap-3">
-              <span class="text-xs text-[#44403C]">首页显示待整理提醒</span>
-              <input id="set-admin" type="checkbox" ${USER.admin ? "checked" : ""} class="w-4 h-4 accent-[#1C1B18]">
-            </label>
+              <div class="rounded-xl bg-[#F7F6F2] border border-[#E5E2DA] p-3 space-y-2.5">
+                <label class="block">
+                  <span class="block text-xs text-[#6E6A61] mb-1">② 核对审校 AI（防错纠偏 & 清理不合格比方）</span>
+                  <select id="rev-preset" class="w-full bg-[#FCFBF9] border border-[#D4CFC3] rounded-xl px-2.5 py-2 text-xs focus:outline-none focus:border-[#1C1B18]">
+                    ${Object.entries(REVIEWER_PRESETS).map(([k, v]) => `<option value="${k}" ${rev.preset === k ? "selected" : ""}>${esc(v.label)}</option>`).join("")}
+                  </select>
+                </label>
+                ${isCustom ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <input id="rev-url" value="${esc(rev.url)}" placeholder="接口地址 /v1/chat/completions" class="w-full bg-[#FCFBF9] border border-[#D4CFC3] rounded-xl px-2.5 py-1.5 text-xs font-mono focus:outline-none focus:border-[#1C1B18]">
+                  <input id="rev-model" value="${esc(rev.model)}" placeholder="模型名 (如 gpt-4o-mini)" class="w-full bg-[#FCFBF9] border border-[#D4CFC3] rounded-xl px-2.5 py-1.5 text-xs font-mono focus:outline-none focus:border-[#1C1B18]">
+                </div>` : ""}
+                ${isReuse ? "" : `<input id="rev-key" type="password" autocomplete="off" value="${esc(rev.key)}" placeholder="填写审校 AI 的 API Key…" class="w-full bg-[#FCFBF9] border border-[#D4CFC3] rounded-xl px-3 py-2 text-xs font-mono focus:outline-none focus:border-[#1C1B18]">`}
+              </div>
 
-            <button type="button" data-action="run-batch-ai" ${ui.batchAiRunning || !pList.length ? "disabled" : ""}
-              class="w-full text-xs py-2.5 px-4 rounded-xl font-medium transition ${
-                ui.batchAiRunning || !pList.length
-                  ? "bg-[#EFECE6] text-[#9A958C] cursor-not-allowed"
-                  : "bg-[#1C1B18] hover:bg-[#33302B] text-[#F7F6F2]"
-              }">
-              ${ui.batchAiRunning ? "🤖 整合中…" : `🤖 AI 批量整合 (${pList.length})`}
-            </button>
+              <label class="flex items-center justify-between gap-3">
+                <span class="text-xs text-[#44403C]">首页显示待整理提醒</span>
+                <input id="set-admin" type="checkbox" ${USER.admin ? "checked" : ""} class="w-4 h-4 accent-[#1C1B18]">
+              </label>
 
-            ${ui.batchAiLogs.length ? `<div class="rounded-xl bg-[#1C1B18] text-[#E7E5E4] p-3 text-[11px] font-mono space-y-1 max-h-44 overflow-y-auto">
-              ${ui.batchAiLogs.map((line) => `<div>${esc(line)}</div>`).join("")}
-            </div>` : ""}
-          </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <button type="button" data-action="run-batch-ai" ${ui.batchAiRunning || !pList.length ? "disabled" : ""}
+                  class="text-xs py-2.5 px-3 rounded-xl font-medium transition ${
+                    ui.batchAiRunning || !pList.length
+                      ? "bg-[#EFECE6] text-[#9A958C] cursor-not-allowed"
+                      : "bg-[#1C1B18] hover:bg-[#33302B] text-[#F7F6F2]"
+                  }">
+                  🤖 双 AI 整合待整理 (${pList.length})
+                </button>
+                <button type="button" data-action="run-pool-audit" ${ui.batchAiRunning || !classifiedCount ? "disabled" : ""}
+                  class="text-xs py-2.5 px-3 rounded-xl border font-medium transition ${
+                    ui.batchAiRunning || !classifiedCount
+                      ? "bg-[#EFECE6] border-[#DFDCD2] text-[#9A958C] cursor-not-allowed"
+                      : "bg-[#FCFBF9] border-[#1C1B18] text-[#1C1B18] hover:bg-[#EFECE6]"
+                  }">
+                  🧹 核对词库 & 清理比方池
+                </button>
+              </div>
+
+              ${ui.batchAiRunning ? `<button type="button" data-action="stop-batch-ai" class="w-full text-xs py-1.5 rounded-xl border border-rose-300 bg-rose-50 text-rose-800 font-medium">⏹ 停止当前任务</button>` : ""}
+
+              ${ui.batchAiLogs.length ? `<div class="rounded-xl bg-[#1C1B18] text-[#E7E5E4] p-3 text-[11px] font-mono space-y-1 max-h-48 overflow-y-auto">
+                ${ui.batchAiLogs.map((line) => `<div>${esc(line)}</div>`).join("")}
+              </div>` : ""}
+            </div>`;
+          })()}
 
           <div class="flex justify-end pt-2 border-t border-[#E5E2DA]">
             <button type="button" data-action="reset" class="text-[11px] underline text-[#9A958C] hover:text-[#E11D48]">重置数据</button>
@@ -2706,6 +2849,58 @@
     }
   }
 
+  function extractJsonObject(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return {};
+    try { return JSON.parse(s); } catch {}
+    const stripped = s.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+    try { return JSON.parse(stripped); } catch {}
+    const first = stripped.indexOf("{"), last = stripped.lastIndexOf("}");
+    if (first >= 0 && last > first) {
+      try { return JSON.parse(stripped.slice(first, last + 1)); } catch {}
+    }
+    throw new Error("返回 JSON 解析失败");
+  }
+
+  async function callChatJson({ url, key, model, system, user, temperature = 0.3, preferJsonMode = true }) {
+    const makeBody = (withJsonFmt) => {
+      const payload = {
+        model,
+        messages: [{ role: "system", content: system }, { role: "user", content: user }]
+      };
+      // deepseek-reasoner 不接受自定义 temperature / response_format 时自动兼容
+      if (model !== "deepseek-reasoner") payload.temperature = temperature;
+      if (withJsonFmt && model !== "deepseek-reasoner") payload.response_format = { type: "json_object" };
+      return JSON.stringify(payload);
+    };
+
+    let res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": `Bearer ${key}` },
+      body: makeBody(preferJsonMode)
+    });
+    if (!res.ok && preferJsonMode && res.status === 400) {
+      res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${key}` },
+        body: makeBody(false)
+      });
+    }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    return extractJsonObject(data?.choices?.[0]?.message?.content || "");
+  }
+
+  function getReviewerEndpoint() {
+    const dsKey = (localStorage.getItem(DS_KEY) || "").trim();
+    const rev = loadReviewerCfg();
+    const preset = REVIEWER_PRESETS[rev.preset] || REVIEWER_PRESETS.ds_reasoner;
+    const url = rev.preset === "custom" ? rev.url : preset.url;
+    const model = rev.preset === "custom" ? rev.model : preset.model;
+    const key = preset.reuseDs ? dsKey : rev.key;
+    return { url, model, key, label: rev.preset === "custom" ? (model || "自定义审校") : model };
+  }
+
   function resolveAiCategory(aiSuggested) {
     const n = String(aiSuggested || "").trim();
     let c = DB.cats.find((x) => x.name === n);
@@ -2716,10 +2911,11 @@
     return (c || DB.cats[0]).id;
   }
 
-  async function integrateOnePendingItem(it, apiKey) {
+  // 双 AI 协同整合：第一步撰稿 AI 生成初稿 -> 第二步审校 AI 铁面核对事实与比方逻辑并纠错
+  async function integrateOnePendingItem(it, writerKey, reviewer, onStep) {
     const catNames = DB.cats.map((c) => c.name).join("、");
     const existingList = DB.items.filter((x) => !isPending(x) && x.id !== it.id).map((x) => `${x.id}:${x.name}`).join("，");
-    const system = `你在帮一个“用打比方学概念”的学习目录批量整理词条。严格只返回如下 JSON：
+    const writerSystem = `你在帮一个“用打比方学概念”的学习目录批量撰写词条初稿。严格只返回如下 JSON：
 {
   "isValid": true,
   "rejectReason": "",
@@ -2743,41 +2939,82 @@
 5. relatedIds：从 [${existingList}] 中挑 2 个最相关的 id。
 6. metaphors：5 条具体生活/工作场景比喻（25~110字），禁止用“就像”“好比”“如同”开头。`;
 
-    const res = await fetch("https://api.deepseek.com/chat/completions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "Authorization": `Bearer ${apiKey}` },
-      body: JSON.stringify({
-        model: "deepseek-chat",
-        response_format: { type: "json_object" },
-        temperature: 0.8,
-        messages: [{ role: "system", content: system }, { role: "user", content: `概念/问题：「${it.name}」` }]
-      })
+    onStep?.("撰稿中");
+    const draft = await callChatJson({
+      url: "https://api.deepseek.com/chat/completions",
+      key: writerKey,
+      model: "deepseek-chat",
+      system: writerSystem,
+      user: `概念/问题：「${it.name}」`,
+      temperature: 0.8
     });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
-    const out = JSON.parse(data?.choices?.[0]?.message?.content || "{}");
-    if (!out.isValid) return { ok: false, reason: out.rejectReason || "不符合概念规范" };
-    const texts = (Array.isArray(out.metaphors) ? out.metaphors : []).map((s) => String(s).trim()).filter(Boolean).slice(0, 5);
-    if (!texts.length) throw new Error("未返回比方");
+    if (!draft.isValid) return { ok: false, reason: draft.rejectReason || "不符合概念规范" };
 
-    const catId = resolveAiCategory(out.category);
+    // 第二步：交由第二个审校 AI 严格核对事实、机制与每条比方的逻辑同构性
+    onStep?.(`审校核对中 (${reviewer.label})`);
+    const reviewerSystem = `你是一位严苛的学术审稿人与逻辑校对员。另一个 AI 刚刚为某概念撰写了科普词条初稿，请你逐项核查并直接修正错误，严格只返回如下 JSON：
+{
+  "definition": "核对修正后的一句话定义（30字内大白话）",
+  "origin": {
+    "source": "核对提出者/年代/背景无误后的出处与演进",
+    "conflict": "核对无误的核心矛盾",
+    "mechanism": "核对无误的解法与底层机制",
+    "pitfall": "核对无误的常见误区"
+  },
+  "metaphors": ["核对或重写后的比方1", "比方2", "比方3", "比方4", "比方5"],
+  "auditNote": "15字内简述改了什么；若完全准确则填“核对无误”"
+}
+审校铁律：
+1. 严查提出者、年份、实验名称、公式与底层机制是否有张冠李戴或事实硬伤，有错必改。
+2. 严查每条比方是否“偷换概念/类比失真”（例如把单纯的坏结果误当成特定定律机制）：凡有逻辑硬伤的比方，必须当场重写成逻辑严丝合缝的生活场景比喻（禁止“就像/好比/如同”开头）。
+3. 保持 5 条比方，四点溯源合计不超过 260 字。`;
+
+    let finalData = draft;
+    let auditNote = "未启用二次审校";
+    const reviewed = await callChatJson({
+      url: reviewer.url,
+      key: reviewer.key,
+      model: reviewer.model,
+      system: reviewerSystem,
+      user: `概念名称：「${it.name}」\n初稿 JSON：\n${JSON.stringify({
+        definition: draft.definition,
+        origin: draft.origin,
+        metaphors: draft.metaphors
+      })}`,
+      temperature: 0.15
+    });
+    if (reviewed && (reviewed.definition || Array.isArray(reviewed.metaphors))) {
+      finalData = {
+        ...draft,
+        definition: reviewed.definition || draft.definition,
+        origin: reviewed.origin || draft.origin,
+        metaphors: (Array.isArray(reviewed.metaphors) && reviewed.metaphors.length >= 3) ? reviewed.metaphors : draft.metaphors
+      };
+      auditNote = String(reviewed.auditNote || "审校通过").trim().slice(0, 30);
+    }
+
+    const texts = (Array.isArray(finalData.metaphors) ? finalData.metaphors : []).map((s) => String(s).trim()).filter(Boolean).slice(0, 5);
+    if (!texts.length) throw new Error("未返回有效比方");
+
+    const catId = resolveAiCategory(draft.category);
     const catObj = DB.cats.find((c) => c.id === catId);
     const now = Date.now();
 
     it.cat = catId;
     it.pending = false;
-    it.def = String(out.definition || "").trim().slice(0, 50) || it.def;
-    const wt = String(out.wikiTitle || "").trim();
+    it.auditedAt = now;
+    it.def = String(finalData.definition || "").trim().slice(0, 50) || it.def;
+    const wt = String(draft.wikiTitle || "").trim();
     if (wt) { it.wiki = wt; it.baike = wt; }
-    if (out.origin && typeof out.origin === "object") {
+    if (finalData.origin && typeof finalData.origin === "object") {
       it.origin = {
-        source: String(out.origin.source || "").trim().slice(0, 85),
-        conflict: String(out.origin.conflict || "").trim().slice(0, 75),
-        mechanism: String(out.origin.mechanism || "").trim().slice(0, 125),
-        pitfall: String(out.origin.pitfall || "").trim().slice(0, 80)
+        source: String(finalData.origin.source || "").trim().slice(0, 85),
+        conflict: String(finalData.origin.conflict || "").trim().slice(0, 75),
+        mechanism: String(finalData.origin.mechanism || "").trim().slice(0, 125),
+        pitfall: String(finalData.origin.pitfall || "").trim().slice(0, 80)
       };
     }
-    it.related = (Array.isArray(out.relatedIds) ? out.relatedIds : [])
+    it.related = (Array.isArray(draft.relatedIds) ? draft.relatedIds : [])
       .filter((rid) => rid !== it.id && DB.items.some((x) => !isPending(x) && x.id === rid))
       .slice(0, 3);
 
@@ -2788,47 +3025,181 @@
       author: "AI",
       likes: [],
       questions: [],
+      audited: true,
       createdAt: now + i
     }));
     it.answers = [...(it.answers || []), ...newAiAnswers];
     saveDB();
-    return { ok: true, catName: catObj?.name || out.category, count: newAiAnswers.length };
+    return { ok: true, catName: catObj?.name || draft.category, count: newAiAnswers.length, auditNote };
   }
 
   async function runBatchAiIntegration() {
     if (ui.batchAiRunning) return;
-    const key = (localStorage.getItem(DS_KEY) || "").trim();
-    if (!key) { toast("请先填写 API Key"); $("#set-key")?.focus(); return; }
+    const writerKey = (localStorage.getItem(DS_KEY) || "").trim();
+    if (!writerKey) { toast("请先填写撰稿 DeepSeek Key"); $("#set-key")?.focus(); return; }
+    const reviewer = getReviewerEndpoint();
+    if (!reviewer.key) { toast("请填写审校 AI 的 API Key"); $("#rev-key")?.focus(); return; }
     const queue = pendingItems();
     if (!queue.length) return toast("暂无待整理概念");
 
     ui.batchAiRunning = true;
-    ui.batchAiLogs = [`开始整合 ${queue.length} 个概念…`];
+    ui.batchAiStop = false;
+    ui.batchAiLogs = [`双 AI 流水线启动：撰稿 deepseek-chat → 审校 ${reviewer.label}`];
     render();
 
     let doneCount = 0;
     for (let i = 0; i < queue.length; i++) {
+      if (ui.batchAiStop) { ui.batchAiLogs.push("⏹ 已手动停止"); break; }
       const it = queue[i];
-      ui.batchAiLogs.push(`[${i + 1}/${queue.length}] ${it.name}…`);
+      const logIdx = ui.batchAiLogs.push(`[${i + 1}/${queue.length}] ${it.name}…`) - 1;
       if (route().page === "me") render();
       try {
-        const res = await integrateOnePendingItem(it, key);
+        const res = await integrateOnePendingItem(it, writerKey, reviewer, (st) => {
+          ui.batchAiLogs[logIdx] = `[${i + 1}/${queue.length}] ${it.name} · ${st}…`;
+          if (route().page === "me") render();
+        });
         if (res.ok) {
           doneCount++;
-          ui.batchAiLogs[ui.batchAiLogs.length - 1] = `✓ ${it.name} → ${res.catName}`;
+          ui.batchAiLogs[logIdx] = `✓ ${it.name} → ${res.catName}（${res.auditNote}）`;
         } else {
-          ui.batchAiLogs[ui.batchAiLogs.length - 1] = `⚠️ ${it.name}：${res.reason}`;
+          ui.batchAiLogs[logIdx] = `⚠️ ${it.name}：${res.reason}`;
         }
       } catch (err) {
-        ui.batchAiLogs[ui.batchAiLogs.length - 1] = `✗ ${it.name}：${err.message}`;
+        ui.batchAiLogs[logIdx] = `✗ ${it.name}：${err.message}`;
       }
       if (route().page === "me") render();
     }
 
     ui.batchAiLogs.push(`完成 ${doneCount}/${queue.length}`);
     ui.batchAiRunning = false;
+    ui.batchAiStop = false;
     render();
     toast(`整合完成 ${doneCount}/${queue.length}`);
+  }
+
+  // 定期巡检：审校 AI 核对现有概念事实 + 自动删除比方池中离题/灌水/类比严重错误的不合格比方
+  async function auditOneConceptAndPool(it, reviewer) {
+    const ansPayload = (it.answers || []).map((a) => ({
+      id: a.id,
+      text: a.text,
+      isAI: !!a.isAI,
+      likes: (a.likes || []).length
+    }));
+    const system = `你是概念学习目录的定期审校 AI。请核查该概念的定义、四点溯源是否有事实错误，并重点筛查比方池中是否存在“离题灌水、胡言乱语、或严重违背概念核心机制”的不合格比方。严格只返回如下 JSON：
+{
+  "fixOrigin": false,
+  "definition": "",
+  "origin": { "source": "", "conflict": "", "mechanism": "", "pitfall": "" },
+  "removeIds": ["不合格比方的id"],
+  "replacementAiMetaphors": ["若删除后AI比方不足3条，在此补齐新的合格生活比喻"],
+  "note": "18字内总结（如“核对通过，清理1条失真比方”或“全部合格”）"
+}
+规则：
+1. 若原定义与溯源无明显事实硬伤，fixOrigin 设为 false；仅有确凿事实/机制错误时才设 fixOrigin=true 并给出修正文本。
+2. 对每个比方严格把关：凡与「${it.name}」无关、乱码灌水、或完全搞反/偷换核心机制的比方，将其 id 放入 removeIds。表达通俗但逻辑正确的生活比方必须保留。
+3. 确保删除后该概念至少仍有 3 条合格的 AI 比方（不够时在 replacementAiMetaphors 中补足，禁止“就像/好比/如同”开头）。`;
+
+    const out = await callChatJson({
+      url: reviewer.url,
+      key: reviewer.key,
+      model: reviewer.model,
+      system,
+      user: JSON.stringify({
+        name: it.name,
+        definition: it.def,
+        origin: it.origin,
+        answers: ansPayload
+      }),
+      temperature: 0.15
+    });
+
+    let removed = 0;
+    if (Array.isArray(out.removeIds) && out.removeIds.length) {
+      const rmSet = new Set(out.removeIds.map(String));
+      const before = it.answers.length;
+      it.answers = it.answers.filter((a) => !rmSet.has(a.id));
+      removed = before - it.answers.length;
+    }
+
+    // 保证每个已归类概念至少有 3 条 AI 守擂比方
+    const aiRemain = it.answers.filter((a) => a.isAI).length;
+    if (aiRemain < 3 && Array.isArray(out.replacementAiMetaphors)) {
+      const need = 3 - aiRemain;
+      const now = Date.now();
+      out.replacementAiMetaphors.map((s) => String(s || "").trim()).filter(Boolean).slice(0, need).forEach((t, idx) => {
+        it.answers.push({
+          id: `${it.id}-air${now.toString(36).slice(-3)}${idx}`,
+          text: t,
+          isAI: true,
+          author: "AI",
+          likes: [],
+          questions: [],
+          audited: true,
+          createdAt: now + idx
+        });
+      });
+    }
+
+    let fixed = false;
+    if (out.fixOrigin) {
+      if (out.definition) it.def = String(out.definition).trim().slice(0, 50);
+      if (out.origin && typeof out.origin === "object") {
+        it.origin = {
+          source: String(out.origin.source || it.origin?.source || "").trim().slice(0, 85),
+          conflict: String(out.origin.conflict || it.origin?.conflict || "").trim().slice(0, 75),
+          mechanism: String(out.origin.mechanism || it.origin?.mechanism || "").trim().slice(0, 125),
+          pitfall: String(out.origin.pitfall || it.origin?.pitfall || "").trim().slice(0, 80)
+        };
+      }
+      fixed = true;
+    }
+
+    const now = Date.now();
+    it.auditedAt = now;
+    it.answers.forEach((a) => { a.audited = true; });
+    saveDB();
+    return { removed, fixed, note: String(out.note || "已核对").trim().slice(0, 32) };
+  }
+
+  async function runPoolAuditAndCleanup() {
+    if (ui.batchAiRunning) return;
+    const reviewer = getReviewerEndpoint();
+    if (!reviewer.key) { toast("请先填写 API Key"); ($("#rev-key") || $("#set-key"))?.focus(); return; }
+
+    const classified = DB.items.filter((x) => !isPending(x));
+    if (!classified.length) return toast("暂无可巡检概念");
+    // 优先巡检有未审核新比方或尚未核对过的概念；若都核对过则全量复检
+    const dirty = classified.filter((it) => !it.auditedAt || (it.answers || []).some((a) => !a.audited));
+    const targets = dirty.length ? dirty : classified;
+
+    ui.batchAiRunning = true;
+    ui.batchAiStop = false;
+    ui.batchAiLogs = [`🧹 审校 AI (${reviewer.label}) 开始巡检 ${targets.length} 个概念与比方池…`];
+    render();
+
+    let totalRemoved = 0, totalFixed = 0;
+    for (let i = 0; i < targets.length; i++) {
+      if (ui.batchAiStop) { ui.batchAiLogs.push("⏹ 已手动停止巡检"); break; }
+      const it = targets[i];
+      const logIdx = ui.batchAiLogs.push(`[${i + 1}/${targets.length}] 核对「${it.name}」…`) - 1;
+      if (route().page === "me") render();
+      try {
+        const res = await auditOneConceptAndPool(it, reviewer);
+        totalRemoved += res.removed;
+        if (res.fixed) totalFixed++;
+        const badge = (res.removed || res.fixed) ? "🛠️" : "✓";
+        ui.batchAiLogs[logIdx] = `${badge} ${it.name}：${res.note}${res.removed ? `（已删 ${res.removed} 条）` : ""}`;
+      } catch (err) {
+        ui.batchAiLogs[logIdx] = `✗ ${it.name}：${err.message}`;
+      }
+      if (route().page === "me") render();
+    }
+
+    ui.batchAiLogs.push(`巡检结束：共清理不合格比方 ${totalRemoved} 条，纠偏溯源 ${totalFixed} 处`);
+    ui.batchAiRunning = false;
+    ui.batchAiStop = false;
+    render();
+    toast(`巡检完成：清理 ${totalRemoved} 条比方`);
   }
 
   // ------------------------- 全局事件 -------------------------
@@ -2862,13 +3233,43 @@
       }
       saveDB(); saveUser();
       if (r.page === "item") render();
-    } else if (act === "toggle-card-comment") {
-      ui.cardCommentOpen[id] = !ui.cardCommentOpen[id];
-      render();
-      if (ui.cardCommentOpen[id]) $(`[data-card-comment="${CSS.escape(id)}"] input`)?.focus();
+    } else if (act === "quote-comment") {
+      // 无论当前是否处于「🖊️ 批注」模式，点击卡片 💬 始终是引用该比方发表公开评论，绝不变成批注
+      const f = findAnswer(id); if (!f) return;
+      ui.commentQuote = { itemId: f.it.id, ansId: f.a.id, text: f.a.text };
+      const forumEl = $("#concept-forum");
+      if (forumEl) {
+        forumEl.outerHTML = conceptForumBox(f.it);
+        const nextForum = $("#concept-forum");
+        nextForum?.scrollIntoView({ behavior: "smooth", block: "center" });
+        setTimeout(() => $("#concept-comment-input")?.focus(), 180);
+      } else {
+        render();
+      }
+    } else if (act === "clear-quote") {
+      ui.commentQuote = null;
+      const it = DB.items.find((x) => x.id === r.id);
+      const forumEl = $("#concept-forum");
+      if (it && forumEl) {
+        forumEl.outerHTML = conceptForumBox(it);
+        $("#concept-comment-input")?.focus();
+      } else render();
     } else if (act === "toggle-pen") {
       ui.penOpen = !ui.penOpen;
+      if (ui.penOpen) ui.hideMarks = false;
       render();
+    } else if (act === "toggle-hide-marks") {
+      ui.hideMarks = !ui.hideMarks;
+      if (ui.hideMarks) ui.penOpen = false;
+      render();
+    } else if (act === "toggle-pool") {
+      const it = DB.items.find((x) => x.id === id); if (!it) return;
+      ui.poolOpen[id] = !ui.poolOpen[id];
+      const rb = $("#rand-block");
+      if (rb) {
+        rb.innerHTML = randomBlock(it);
+        requestAnimationFrame(() => redrawExamPaper(it.id));
+      } else render();
     } else if (act === "pen-tool") {
       ui.penTool = el.dataset.tool || "draw";
       render();
@@ -2935,6 +3336,10 @@
       render();
     } else if (act === "run-batch-ai") {
       runBatchAiIntegration();
+    } else if (act === "run-pool-audit") {
+      runPoolAuditAndCleanup();
+    } else if (act === "stop-batch-ai") {
+      ui.batchAiStop = true;
     } else if (act === "sm-footprint") {
       const vCount = DB.items.filter((it) => USER.visited[it.id]).length;
       if (!ui.smFootprint && !vCount) return toast("还没看过任何概念");
@@ -2988,6 +3393,9 @@
       updateTabBar();
     } else if (t.id === "set-handle") { USER.handle = t.value.trim() || "我"; saveUser(); }
     else if (t.id === "set-key") { localStorage.setItem(DS_KEY, t.value.trim()); }
+    else if (t.id === "rev-key") { const c = loadReviewerCfg(); c.key = t.value.trim(); saveReviewerCfg(c); }
+    else if (t.id === "rev-url") { const c = loadReviewerCfg(); c.url = t.value.trim(); saveReviewerCfg(c); }
+    else if (t.id === "rev-model") { const c = loadReviewerCfg(); c.model = t.value.trim(); saveReviewerCfg(c); }
   });
 
   document.addEventListener("change", (e) => {
@@ -2996,6 +3404,24 @@
     if (t.id === "set-admin") {
       USER.admin = t.checked;
       saveUser();
+    }
+    if (t.id === "rev-preset") {
+      const prev = loadReviewerCfg();
+      const preset = REVIEWER_PRESETS[t.value] ? t.value : "ds_reasoner";
+      const def = REVIEWER_PRESETS[preset];
+      saveReviewerCfg({ preset, url: def.url, model: def.model, key: prev.key });
+      render();
+    }
+    if (t.id === "comment-quote-select") {
+      const it = DB.items.find((x) => x.id === t.dataset.item);
+      if (!it) return;
+      const ans = (it.answers || []).find((a) => a.id === t.value);
+      ui.commentQuote = ans ? { itemId: it.id, ansId: ans.id, text: ans.text } : null;
+      const forumEl = $("#concept-forum");
+      if (forumEl) {
+        forumEl.outerHTML = conceptForumBox(it);
+        $("#concept-comment-input")?.focus();
+      }
     }
   });
 
@@ -3006,22 +3432,11 @@
       const ta = $("#answer-text"); const text = ta.value.trim();
       if (text.length < 8) return toast("至少写 8 个字");
       const it = DB.items.find((x) => x.id === f.dataset.item); if (!it) return;
-      const a = { id: uid("u"), text, isAI: false, mine: true, author: fmtHandle(USER.handle), likes: [], questions: [], createdAt: Date.now() };
+      const a = { id: uid("u"), text, isAI: false, mine: true, author: fmtHandle(USER.handle), likes: [], questions: [], audited: false, createdAt: Date.now() };
       it.answers.push(a); saveDB();
       const st = randState[it.id];
       if (st) { st.hist = st.hist.slice(0, st.idx + 1); st.hist.push(a.id); st.idx = st.hist.length - 1; }
       render(); toast("已发布");
-    } else if (f.dataset.cardComment) {
-      e.preventDefault();
-      const ansId = f.dataset.cardComment;
-      const inp = f.querySelector("input[name='commentText']");
-      const text = inp?.value.trim() || "";
-      if (!text) return;
-      const found = findAnswer(ansId); if (!found) return;
-      if (!Array.isArray(found.a.questions)) found.a.questions = [];
-      found.a.questions.push({ id: uid("aq"), text, author: fmtHandle(USER.handle), mine: true, replies: [], createdAt: Date.now() });
-      ui.cardCommentOpen[ansId] = true;
-      saveDB(); render();
     } else if (f.dataset.conceptComment) {
       e.preventDefault();
       const itemId = f.dataset.conceptComment;
@@ -3030,7 +3445,18 @@
       if (!text) return;
       const it = DB.items.find((x) => x.id === itemId); if (!it) return;
       if (!Array.isArray(it.followups)) it.followups = [];
-      it.followups.push({ id: uid("cq"), text, author: fmtHandle(USER.handle), mine: true, replies: [], createdAt: Date.now() });
+      const activeQuote = ui.commentQuote && ui.commentQuote.itemId === itemId ? ui.commentQuote : null;
+      it.followups.push({
+        id: uid("cq"),
+        text,
+        author: fmtHandle(USER.handle),
+        mine: true,
+        quoteId: activeQuote ? activeQuote.ansId : "",
+        quoteText: activeQuote ? activeQuote.text : "",
+        replies: [],
+        createdAt: Date.now()
+      });
+      ui.commentQuote = null;
       saveDB(); render();
     } else if (f.dataset.replyForm) {
       e.preventDefault();
@@ -3050,7 +3476,7 @@
   let lastPage = "";
   window.addEventListener("hashchange", () => {
     const r = route(); const key = r.page + ":" + (r.id || "");
-    if (key !== lastPage) { ui.catQuery = ""; ui.replyOpen = ""; ui.penOpen = false; window.scrollTo(0, 0); }
+    if (key !== lastPage) { ui.catQuery = ""; ui.replyOpen = ""; ui.penOpen = false; ui.hideMarks = false; ui.commentQuote = null; window.scrollTo(0, 0); }
     lastPage = key; render();
   });
   render();
