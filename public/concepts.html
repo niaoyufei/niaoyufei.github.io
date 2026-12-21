@@ -866,7 +866,8 @@
     return {
       version: 8,
       cats: SEED_CATS.map((c) => ({ ...c })),
-      items: SEED_ITEMS.map((it, k) => hydrateSeedItem(it, k, now))
+      items: SEED_ITEMS.map((it, k) => hydrateSeedItem(it, k, now)),
+      aiChangelog: []
     };
   }
 
@@ -1027,6 +1028,7 @@
         }
       }
     }
+    if (!Array.isArray(db.aiChangelog)) db.aiChangelog = [];
     db.version = 8;
     return db;
   }
@@ -1205,6 +1207,8 @@
     batchAiRunning: false,
     batchAiStop: false,
     batchAiLogs: [],
+    settingsOpen: false,
+    changelogOpen: false,
     meFilter: "all"
   };
 
@@ -1831,7 +1835,10 @@
     const isStar = ui.homeView === "starmap";
     return `<section class="space-y-3.5">
       <header class="flex items-center justify-between gap-3">
-        <h1 class="font-ed text-2xl font-bold tracking-tight">死磕黑板</h1>
+        <div class="space-y-0.5">
+          <h1 class="font-ed text-2xl font-bold tracking-tight">死磕黑板</h1>
+          <p class="text-xs text-[#6E6A61]">用打比方学概念的知识星图</p>
+        </div>
         <div class="inline-flex items-center bg-[#EFECE6] border border-[#DFDCD2] rounded-xl p-0.5 shrink-0" role="tablist">
           <button type="button" role="tab" data-action="home-view" data-view="starmap" aria-pressed="${isStar}"
             class="text-xs px-2.5 py-1.5 rounded-lg font-medium transition ${isStar ? "bg-[#FCFBF9] text-[#1C1B18] shadow-sm" : "text-[#6E6A61]"}">🌌 星图</button>
@@ -1846,6 +1853,7 @@
           ${scoreText(g)}
         </div>
         ${scoreBar(g, "h-2")}
+        <p class="text-[11px] text-[#8C867B]">全部概念从 AI 占领起步，写出更高赞的人类比方即可收复</p>
       </div>
 
       <div>
@@ -2564,8 +2572,11 @@
     const headerNotes = sh.notes.filter((n) => n.blockId === "header");
     const ansNotesMap = new Map();
     const circledAnsSet = new Set();
+    let maxTs = USER.visited[it.id]?.lastAt || 0;
+    const bumpTs = (t) => { if (t && t > maxTs) maxTs = t; };
 
     for (const n of sh.notes) {
+      bumpTs(n.createdAt);
       if (n.blockId?.startsWith("ans:")) {
         const aid = n.blockId.slice(4);
         if (!ansNotesMap.has(aid)) ansNotesMap.set(aid, []);
@@ -2573,6 +2584,7 @@
       }
     }
     for (const s of sh.strokes) {
+      bumpTs(s.createdAt);
       if (s.blockId?.startsWith("ans:")) circledAnsSet.add(s.blockId.slice(4));
     }
 
@@ -2586,9 +2598,24 @@
       const ns = ansNotesMap.get(a.id) || [];
       if (ns.length) aNotes.push({ a, notes: ns, circled: circledAnsSet.has(a.id) });
       else if (circledAnsSet.has(a.id)) circledOnlyAns.push(a);
-      if (USER.liked[a.id]) likedAns.push(a);
-      if (USER.starred[a.id]) starredAns.push(a);
-      if (a.mine) myAns.push(a);
+      if (USER.liked[a.id]) { likedAns.push(a); bumpTs(USER.liked[a.id]); }
+      if (USER.starred[a.id]) { starredAns.push(a); bumpTs(USER.starred[a.id]); }
+      if (a.mine) { myAns.push(a); bumpTs(a.createdAt); }
+    }
+
+    const myAuthor = fmtHandle(USER.handle);
+    const myComments = [];
+    for (const q of (it.followups || [])) {
+      if (q.mine) {
+        myComments.push({ id: q.id, text: q.text, quoteText: q.quoteText || "", createdAt: q.createdAt || 0, isReply: false });
+        bumpTs(q.createdAt);
+      }
+      for (const rep of (q.replies || [])) {
+        if (rep.mine || rep.author === myAuthor) {
+          myComments.push({ id: rep.id, text: rep.text, quoteText: q.text || "", createdAt: rep.createdAt || 0, isReply: true });
+          bumpTs(rep.createdAt);
+        }
+      }
     }
 
     const u = USER.understanding[it.id];
@@ -2600,51 +2627,120 @@
       likedAns,
       starredAns,
       myAns,
+      myComments,
+      lastActAt: maxTs,
       u
     };
+  }
+
+  function renderAiChangelogBox() {
+    const logs = Array.isArray(DB.aiChangelog) ? DB.aiChangelog : [];
+    const activeDelCount = logs.filter((x) => !x.restored && (x.kind === "del_answer" || x.kind === "del_comment")).length;
+    const badgeMeta = {
+      del_answer: { label: "删比方", cls: "bg-rose-50 text-rose-800 border-rose-200" },
+      del_comment: { label: "删评论", cls: "bg-amber-50 text-amber-900 border-amber-200" },
+      fix_origin: { label: "改溯源", cls: "bg-sky-50 text-sky-800 border-sky-200" },
+      integrate: { label: "新整合", cls: "bg-emerald-50 text-emerald-800 border-emerald-200" }
+    };
+
+    const rows = logs.length ? logs.map((entry) => {
+      const bm = badgeMeta[entry.kind] || { label: "记录", cls: "bg-[#EFECE6] text-[#44403C] border-[#D4CFC3]" };
+      const canUndo = entry.kind === "del_answer" || entry.kind === "del_comment" || entry.kind === "fix_origin";
+      let detailHtml = "";
+      if (entry.kind === "del_answer" || entry.kind === "del_comment") {
+        detailHtml = `<p class="text-xs text-[#292524] bg-[#FCFBF9] border border-[#E5E2DA] rounded-lg px-2.5 py-1.5 leading-relaxed ${entry.restored ? "opacity-60" : ""}">
+          ${entry.author ? `<span class="text-[11px] text-[#8C867B] mr-1">${esc(entry.author)}:</span>` : ""}${esc(entry.summary || "")}
+        </p>`;
+      } else if (entry.kind === "fix_origin") {
+        const defChanged = entry.oldDef !== entry.newDef && (entry.oldDef || entry.newDef);
+        detailHtml = `<div class="text-[11px] bg-[#FCFBF9] border border-[#E5E2DA] rounded-lg px-2.5 py-1.5 space-y-1 leading-relaxed ${entry.restored ? "opacity-60" : ""}">
+          ${defChanged ? `<div><span class="text-[#8C867B]">原定义：</span><span class="line-through text-[#78716C]">${esc(entry.oldDef || "无")}</span></div>
+          <div><span class="text-[#8C867B]">新定义：</span><span class="text-[#1C1B18]">${esc(entry.newDef || "")}</span></div>` : `<div class="text-[#57534E]">已修正四点溯源细节</div>`}
+        </div>`;
+      } else if (entry.kind === "integrate") {
+        const rewritten = entry.oldDef && entry.newDef && entry.oldDef !== entry.newDef;
+        detailHtml = `<div class="text-[11px] text-[#57534E] leading-relaxed">
+          归入「${esc(entry.catName || "未分类")}」· 生成 ${entry.count || 5} 条守擂比方${rewritten ? ` · 审校重写了初稿定义` : ""}
+        </div>`;
+      }
+
+      return `<div class="rounded-xl bg-[#FCFBF9] border border-[#E5E2DA] p-2.5 space-y-1.5">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span class="text-[10px] px-1.5 py-0.5 rounded border font-medium shrink-0 ${bm.cls}">${bm.label}</span>
+            <a href="#/i/${encodeURIComponent(entry.itemId || "")}" class="font-ed text-xs font-bold hover:underline truncate">${esc(entry.itemName || "未知概念")}</a>
+            <span class="text-[10px] text-[#9A958C] shrink-0">${fmtAgo(entry.ts)}</span>
+          </div>
+          ${canUndo ? (entry.restored
+            ? `<span class="text-[10px] text-[#9A958C] shrink-0">已恢复</span>`
+            : `<button type="button" data-action="undo-ai-log" data-id="${esc(entry.id)}"
+                class="text-[11px] px-2 py-0.5 rounded-lg border border-[#D4CFC3] bg-[#F7F6F2] hover:border-[#1C1B18] text-[#1C1B18] font-medium shrink-0 transition">↩ 撤销恢复</button>`) : ""}
+        </div>
+        ${detailHtml}
+        ${entry.reason ? `<p class="text-[11px] text-[#6E6A61]">AI 说明：${esc(entry.reason)}${entry.reviewer ? ` <span class="text-[#9A958C]">(${esc(entry.reviewer)})</span>` : ""}</p>` : ""}
+      </div>`;
+    }).join("") : `<p class="text-xs text-[#8C867B] py-2 text-center">尚无 AI 删改记录；每次整合或巡检清理都会自动记入此处</p>`;
+
+    return `<details id="ai-changelog-drawer" class="rounded-xl bg-[#F7F6F2] border border-[#E5E2DA] px-3 py-2.5" ${ui.changelogOpen ? "open" : ""}>
+      <summary class="cursor-pointer text-xs font-semibold text-[#292524] flex items-center justify-between gap-2">
+        <span>📜 AI 修改台账 / 回收站</span>
+        <span class="inline-flex items-center gap-1.5">
+          ${activeDelCount ? `<span class="text-[10px] px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-800 font-mono">可恢复 ${activeDelCount}</span>` : ""}
+          <span class="text-[11px] text-[#8C867B] font-mono">${logs.length}</span>
+        </span>
+      </summary>
+      <div class="mt-2.5 space-y-2">
+        <div class="flex items-center justify-between gap-2 text-[11px] text-[#6E6A61]">
+          <span>AI 自动执行清理纠错，保留原文供随时查验或一键恢复</span>
+          ${logs.length ? `<button type="button" data-action="clear-ai-logs" class="underline text-[#9A958C] hover:text-rose-600 shrink-0">清空台账</button>` : ""}
+        </div>
+        <div class="space-y-2 max-h-72 overflow-y-auto pr-0.5">${rows}</div>
+      </div>
+    </details>`;
   }
 
   function renderMe() {
     const allGroups = DB.items.map((it) => {
       const tr = collectItemTraces(it);
       const starred = tr.starredAns.filter((a) => !USER.reported[a.id]);
+      const likedOnly = tr.likedAns.filter((a) => !USER.reported[a.id] && !USER.starred[a.id] && !a.mine);
       const mine = tr.myAns;
+      const myComments = tr.myComments;
       const visit = USER.visited[it.id] || null;
       const meta = uMeta(USER.understanding[it.id]);
       const hasMarks = Boolean(tr.headerNotes.length || tr.aNotes.length || tr.strokeCount);
-      const hasSaved = Boolean(starred.length || mine.length || hasMarks || tr.likedAns.length);
-      return { it, tr, starred, mine, visit, meta, hasMarks, hasSaved, has: hasSaved || !!meta };
+      const hasSaved = Boolean(starred.length || mine.length || hasMarks || tr.likedAns.length || myComments.length);
+      const hasAny = Boolean(visit || meta || hasSaved);
+      return { it, tr, starred, likedOnly, mine, myComments, visit, meta, hasMarks, hasSaved, hasAny, lastActAt: tr.lastActAt };
     });
 
     const { todo, mastered } = uCounts();
     const savedCount = allGroups.filter((g) => g.hasSaved).length;
     const visitedList = allGroups.filter((g) => g.visit).sort((a, b) => (b.visit?.lastAt || 0) - (a.visit?.lastAt || 0));
     const visitedCount = visitedList.length;
+    const allFootprintList = allGroups.filter((g) => g.hasAny).sort((a, b) => (b.lastActAt - a.lastActAt));
 
     let filtered;
     if (ui.meFilter === "visited") filtered = visitedList;
-    else {
-      filtered = allGroups.filter((g) => g.has).filter((g) => {
-        if (ui.meFilter === "todo") return g.meta?.key === "todo";
-        if (ui.meFilter === "mastered") return g.meta?.key === "mastered";
-        if (ui.meFilter === "saved") return g.hasSaved;
-        return true;
-      });
-    }
+    else if (ui.meFilter === "todo") filtered = allFootprintList.filter((g) => g.meta?.key === "todo");
+    else if (ui.meFilter === "mastered") filtered = allFootprintList.filter((g) => g.meta?.key === "mastered");
+    else if (ui.meFilter === "saved") filtered = allFootprintList.filter((g) => g.hasSaved);
+    else filtered = allFootprintList;
 
     // 单一筛选栏（合并原重复的数字卡片与筛选胶囊）
     const filterChip = (k, label) => `<button type="button" class="chip" data-action="me-filter" data-filter="${k}" aria-pressed="${ui.meFilter === k}">${label}</button>`;
     const snippet = (text, icon) => `<p class="text-[13px] leading-relaxed text-[#44403C] font-ed"><span class="mr-1 font-sans">${icon}</span>${esc(text)}</p>`;
 
-    const list = filtered.length ? filtered.map(({ it, tr, starred, mine, visit }) => {
+    const list = filtered.length ? filtered.map(({ it, tr, starred, likedOnly, mine, myComments, visit, hasMarks }) => {
       const pend = isPending(it);
+      const hasDetailSnippet = Boolean(hasMarks || starred.length || likedOnly.length || mine.length || myComments.length);
       return `<article class="card p-4 space-y-2.5">
         <div class="flex items-center justify-between gap-2">
           <a href="#/i/${encodeURIComponent(it.id)}" class="flex items-center gap-1.5 min-w-0 group">
             <span class="font-ed text-lg font-bold group-hover:underline truncate">${esc(it.name)}</span>
             ${pend ? `<span class="text-[10px] px-1.5 py-0.5 rounded-md border border-amber-300 bg-amber-50 text-amber-900 shrink-0">待整理</span>` : ""}
             ${uBadge(it.id)}
-            ${ui.meFilter === "visited" && visit ? `<span class="text-[11px] text-[#9A958C] shrink-0">${fmtAgo(visit.lastAt)}</span>` : ""}
+            ${visit ? `<span class="text-[11px] text-[#9A958C] shrink-0">${fmtAgo(visit.lastAt)}</span>` : ""}
           </a>
           <button type="button" data-action="copy-ai-prompt" data-id="${esc(it.id)}"
             class="text-[11px] px-2.5 py-1 rounded-lg border border-[#D4CFC3] bg-[#FCFBF9] hover:border-[#1C1B18] text-[#292524] shrink-0 transition">
@@ -2658,19 +2754,23 @@
         </div>`)).join("")}
         ${tr.strokeCount && !tr.headerNotes.length && !tr.aNotes.length ? `<p class="font-hand text-sm font-bold text-[#DC2626]">✎ 红笔划线 ${tr.strokeCount} 处</p>` : ""}
         ${starred.map((a) => snippet(a.text, "⭐")).join("")}
+        ${likedOnly.map((a) => snippet(a.text, "👍")).join("")}
         ${mine.map((a) => snippet(a.text, "✍️")).join("")}
+        ${myComments.map((c) => snippet(c.text, "💬")).join("")}
+        ${!hasDetailSnippet && it.def ? `<p class="text-xs text-[#6E6A61] leading-relaxed">${esc(it.def)}</p>` : ""}
         ${understandingRow(it, true)}
       </article>`;
     }).join("")
       : `<div class="card p-6 text-center text-sm text-[#8C867B]">暂无记录</div>`;
 
     const pList = pendingItems();
+    const logCount = Array.isArray(DB.aiChangelog) ? DB.aiChangelog.length : 0;
 
     return `<section class="space-y-4">
       <h1 class="font-ed text-2xl font-bold">我的</h1>
 
       <div class="flex flex-wrap gap-1.5" role="group">
-        ${filterChip("all", "全部")}
+        ${filterChip("all", `全部 ${allFootprintList.length}`)}
         ${filterChip("visited", `看过 ${visitedCount}`)}
         ${filterChip("todo", `待死磕 ${todo}`)}
         ${filterChip("mastered", `已掌握 ${mastered}`)}
@@ -2679,10 +2779,13 @@
 
       <div class="space-y-3">${list}</div>
 
-      <details class="card px-4 py-3.5 text-sm" ${pList.length && USER.admin ? "open" : ""}>
+      <details id="me-settings-drawer" class="card px-4 py-3.5 text-sm" ${ui.settingsOpen || (pList.length && USER.admin) ? "open" : ""}>
         <summary class="cursor-pointer font-semibold text-xs text-[#44403C] flex items-center justify-between">
           <span>⚙️ 设置</span>
-          ${pList.length ? `<span class="text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-mono">待整理 ${pList.length}</span>` : ""}
+          <span class="inline-flex items-center gap-1.5">
+            ${logCount ? `<span class="text-[11px] px-2 py-0.5 rounded-full bg-[#EFECE6] text-[#44403C] font-mono">台账 ${logCount}</span>` : ""}
+            ${pList.length ? `<span class="text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-mono">待整理 ${pList.length}</span>` : ""}
+          </span>
         </summary>
         <div class="mt-3.5 space-y-3.5">
           <label class="block">
@@ -2712,7 +2815,7 @@
 
               <div class="rounded-xl bg-[#F7F6F2] border border-[#E5E2DA] p-3 space-y-2.5">
                 <label class="block">
-                  <span class="block text-xs text-[#6E6A61] mb-1">② 核对审校 AI（防错纠偏 & 清理不合格比方）</span>
+                  <span class="block text-xs text-[#6E6A61] mb-1">② 核对审校 AI（防错纠偏 & 清理不合格比方/垃圾评论）</span>
                   <select id="rev-preset" class="w-full bg-[#FCFBF9] border border-[#D4CFC3] rounded-xl px-2.5 py-2 text-xs focus:outline-none focus:border-[#1C1B18]">
                     ${Object.entries(REVIEWER_PRESETS).map(([k, v]) => `<option value="${k}" ${rev.preset === k ? "selected" : ""}>${esc(v.label)}</option>`).join("")}
                   </select>
@@ -2744,7 +2847,7 @@
                       ? "bg-[#EFECE6] border-[#DFDCD2] text-[#9A958C] cursor-not-allowed"
                       : "bg-[#FCFBF9] border-[#1C1B18] text-[#1C1B18] hover:bg-[#EFECE6]"
                   }">
-                  🧹 核对词库 & 清理比方池
+                  🧹 核对词库 & 清理比方/评论
                 </button>
               </div>
 
@@ -2753,6 +2856,8 @@
               ${ui.batchAiLogs.length ? `<div class="rounded-xl bg-[#1C1B18] text-[#E7E5E4] p-3 text-[11px] font-mono space-y-1 max-h-48 overflow-y-auto">
                 ${ui.batchAiLogs.map((line) => `<div>${esc(line)}</div>`).join("")}
               </div>` : ""}
+
+              ${renderAiChangelogBox()}
             </div>`;
           })()}
 
@@ -2817,6 +2922,10 @@
 
     if (tr.myAns.length) {
       lines.push(`我自己试着写的比方：\n${tr.myAns.map((a, i) => `${i + 1}. ${a.text}`).join("\n")}`);
+    }
+
+    if (tr.myComments.length) {
+      lines.push(`我在评论区留下的疑问与思考：\n${tr.myComments.map((c, i) => `${i + 1}. ${c.text}`).join("\n")}`);
     }
 
     const posMap = new Map();
@@ -2899,6 +3008,45 @@
     const model = rev.preset === "custom" ? rev.model : preset.model;
     const key = preset.reuseDs ? dsKey : rev.key;
     return { url, model, key, label: rev.preset === "custom" ? (model || "自定义审校") : model };
+  }
+
+  function pushAiChangelog(entry) {
+    if (!Array.isArray(DB.aiChangelog)) DB.aiChangelog = [];
+    DB.aiChangelog.unshift({ id: uid("ailog"), ts: Date.now(), restored: false, ...entry });
+    if (DB.aiChangelog.length > 200) DB.aiChangelog.length = 200;
+  }
+
+  function undoAiChangelog(logId) {
+    if (!Array.isArray(DB.aiChangelog)) return;
+    const entry = DB.aiChangelog.find((x) => x.id === logId);
+    if (!entry || entry.restored) return;
+    const it = DB.items.find((x) => x.id === entry.itemId);
+    if (!it) return toast("原概念已不存在");
+
+    if (entry.kind === "del_answer" && entry.backupAnswer) {
+      if (!Array.isArray(it.answers)) it.answers = [];
+      if (!it.answers.some((a) => a.id === entry.backupAnswer.id)) {
+        it.answers.push({ ...JSON.parse(JSON.stringify(entry.backupAnswer)), audited: true });
+      }
+      entry.restored = true;
+      saveDB(); render();
+      toast("已恢复该条比方");
+    } else if (entry.kind === "del_comment" && entry.backupComment) {
+      if (!Array.isArray(it.followups)) it.followups = [];
+      if (!it.followups.some((q) => q.id === entry.backupComment.id)) {
+        it.followups.push({ ...JSON.parse(JSON.stringify(entry.backupComment)), audited: true });
+        it.followups.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+      }
+      entry.restored = true;
+      saveDB(); render();
+      toast("已恢复该条评论");
+    } else if (entry.kind === "fix_origin") {
+      if (entry.oldDef !== undefined) it.def = entry.oldDef;
+      if (entry.oldOrigin) it.origin = JSON.parse(JSON.stringify(entry.oldOrigin));
+      entry.restored = true;
+      saveDB(); render();
+      toast("已还原修改前的定义与溯源");
+    }
   }
 
   function resolveAiCategory(aiSuggested) {
@@ -3029,6 +3177,17 @@
       createdAt: now + i
     }));
     it.answers = [...(it.answers || []), ...newAiAnswers];
+    pushAiChangelog({
+      kind: "integrate",
+      itemId: it.id,
+      itemName: it.name,
+      catName: catObj?.name || draft.category,
+      reviewer: reviewer.label,
+      reason: auditNote,
+      oldDef: String(draft.definition || "").trim().slice(0, 50),
+      newDef: it.def,
+      count: newAiAnswers.length
+    });
     saveDB();
     return { ok: true, catName: catObj?.name || draft.category, count: newAiAnswers.length, auditNote };
   }
@@ -3077,7 +3236,7 @@
     toast(`整合完成 ${doneCount}/${queue.length}`);
   }
 
-  // 定期巡检：审校 AI 核对现有概念事实 + 自动删除比方池中离题/灌水/类比严重错误的不合格比方
+  // 定期巡检：审校 AI 核对现有概念事实 + 自动清理比方池不合格比方与评论区垃圾灌水，并全量记入修改台账支持一键撤销
   async function auditOneConceptAndPool(it, reviewer) {
     const ansPayload = (it.answers || []).map((a) => ({
       id: a.id,
@@ -3085,19 +3244,31 @@
       isAI: !!a.isAI,
       likes: (a.likes || []).length
     }));
-    const system = `你是概念学习目录的定期审校 AI。请核查该概念的定义、四点溯源是否有事实错误，并重点筛查比方池中是否存在“离题灌水、胡言乱语、或严重违背概念核心机制”的不合格比方。严格只返回如下 JSON：
+    const commentPayload = (it.followups || []).map((q) => ({
+      id: q.id,
+      author: q.author || "",
+      text: q.text,
+      quoteText: q.quoteText || ""
+    }));
+    const system = `你是概念学习目录的定期审校 AI。请同时核查：
+1) 该概念的定义与四点溯源是否有确凿事实硬伤；
+2) 比方池中是否存在“离题灌水、乱码、或严重违背核心机制”的不合格比方；
+3) 公开评论区是否存在“广告引流、无意义乱码灌水、或纯粹人身辱骂”的垃圾评论。
+严格只返回如下 JSON：
 {
   "fixOrigin": false,
   "definition": "",
   "origin": { "source": "", "conflict": "", "mechanism": "", "pitfall": "" },
-  "removeIds": ["不合格比方的id"],
+  "removeAnswers": [{ "id": "不合格比方的id", "reason": "15字内删除原因" }],
+  "removeComments": [{ "id": "垃圾评论的id", "reason": "15字内删除原因" }],
   "replacementAiMetaphors": ["若删除后AI比方不足3条，在此补齐新的合格生活比喻"],
-  "note": "18字内总结（如“核对通过，清理1条失真比方”或“全部合格”）"
+  "note": "18字内总结（如“清理1条失真比方”或“全部合格”）"
 }
 规则：
 1. 若原定义与溯源无明显事实硬伤，fixOrigin 设为 false；仅有确凿事实/机制错误时才设 fixOrigin=true 并给出修正文本。
-2. 对每个比方严格把关：凡与「${it.name}」无关、乱码灌水、或完全搞反/偷换核心机制的比方，将其 id 放入 removeIds。表达通俗但逻辑正确的生活比方必须保留。
-3. 确保删除后该概念至少仍有 3 条合格的 AI 比方（不够时在 replacementAiMetaphors 中补足，禁止“就像/好比/如同”开头）。`;
+2. 比方把关：凡与「${it.name}」无关、乱码灌水、或完全搞反/偷换核心机制的比方，放入 removeAnswers；表达通俗但逻辑正确的生活比方必须保留。
+3. 评论把关（宁宽勿严）：所有正常的提问、质疑、讨论、吐槽某个比方不够贴切等评论一律保留！仅把明显的广告、乱码刷屏、纯脏话辱骂放入 removeComments。
+4. 确保删除后该概念至少仍有 3 条合格的 AI 比方（不够时在 replacementAiMetaphors 中补足，禁止“就像/好比/如同”开头）。`;
 
     const out = await callChatJson({
       url: reviewer.url,
@@ -3108,17 +3279,78 @@
         name: it.name,
         definition: it.def,
         origin: it.origin,
-        answers: ansPayload
+        answers: ansPayload,
+        comments: commentPayload
       }),
       temperature: 0.15
     });
 
-    let removed = 0;
-    if (Array.isArray(out.removeIds) && out.removeIds.length) {
-      const rmSet = new Set(out.removeIds.map(String));
-      const before = it.answers.length;
-      it.answers = it.answers.filter((a) => !rmSet.has(a.id));
-      removed = before - it.answers.length;
+    // 兼容 removeAnswers: [{id, reason}] 与旧字段 removeIds: ["id"]
+    const ansReasonMap = new Map();
+    if (Array.isArray(out.removeAnswers)) {
+      for (const item of out.removeAnswers) {
+        if (typeof item === "string") ansReasonMap.set(item, String(out.note || "不符合概念机制").trim());
+        else if (item?.id) ansReasonMap.set(String(item.id), String(item.reason || out.note || "不符合概念机制").trim().slice(0, 40));
+      }
+    }
+    if (Array.isArray(out.removeIds)) {
+      for (const rid of out.removeIds) {
+        if (!ansReasonMap.has(String(rid))) ansReasonMap.set(String(rid), String(out.note || "不符合概念机制").trim().slice(0, 40));
+      }
+    }
+
+    let removedAnswers = 0;
+    if (ansReasonMap.size) {
+      const keepAns = [];
+      for (const a of (it.answers || [])) {
+        if (ansReasonMap.has(a.id)) {
+          pushAiChangelog({
+            kind: "del_answer",
+            itemId: it.id,
+            itemName: it.name,
+            reviewer: reviewer.label,
+            reason: ansReasonMap.get(a.id),
+            summary: a.text,
+            author: a.isAI ? "AI" : (a.author || "用户"),
+            backupAnswer: JSON.parse(JSON.stringify(a))
+          });
+          removedAnswers++;
+        } else {
+          keepAns.push(a);
+        }
+      }
+      it.answers = keepAns;
+    }
+
+    const cmtReasonMap = new Map();
+    if (Array.isArray(out.removeComments)) {
+      for (const item of out.removeComments) {
+        if (typeof item === "string") cmtReasonMap.set(item, "垃圾灌水评论");
+        else if (item?.id) cmtReasonMap.set(String(item.id), String(item.reason || "垃圾灌水评论").trim().slice(0, 40));
+      }
+    }
+
+    let removedComments = 0;
+    if (cmtReasonMap.size && Array.isArray(it.followups)) {
+      const keepCmts = [];
+      for (const q of it.followups) {
+        if (cmtReasonMap.has(q.id)) {
+          pushAiChangelog({
+            kind: "del_comment",
+            itemId: it.id,
+            itemName: it.name,
+            reviewer: reviewer.label,
+            reason: cmtReasonMap.get(q.id),
+            summary: q.text,
+            author: q.author || "用户",
+            backupComment: JSON.parse(JSON.stringify(q))
+          });
+          removedComments++;
+        } else {
+          keepCmts.push(q);
+        }
+      }
+      it.followups = keepCmts;
     }
 
     // 保证每个已归类概念至少有 3 条 AI 守擂比方
@@ -3142,6 +3374,8 @@
 
     let fixed = false;
     if (out.fixOrigin) {
+      const oldDef = it.def || "";
+      const oldOrigin = it.origin ? JSON.parse(JSON.stringify(it.origin)) : null;
       if (out.definition) it.def = String(out.definition).trim().slice(0, 50);
       if (out.origin && typeof out.origin === "object") {
         it.origin = {
@@ -3151,14 +3385,28 @@
           pitfall: String(out.origin.pitfall || it.origin?.pitfall || "").trim().slice(0, 80)
         };
       }
-      fixed = true;
+      if (it.def !== oldDef || JSON.stringify(it.origin) !== JSON.stringify(oldOrigin)) {
+        pushAiChangelog({
+          kind: "fix_origin",
+          itemId: it.id,
+          itemName: it.name,
+          reviewer: reviewer.label,
+          reason: String(out.note || "事实与机制纠偏").trim().slice(0, 40),
+          oldDef,
+          newDef: it.def,
+          oldOrigin,
+          newOrigin: it.origin ? JSON.parse(JSON.stringify(it.origin)) : null
+        });
+        fixed = true;
+      }
     }
 
     const now = Date.now();
     it.auditedAt = now;
     it.answers.forEach((a) => { a.audited = true; });
+    (it.followups || []).forEach((q) => { q.audited = true; });
     saveDB();
-    return { removed, fixed, note: String(out.note || "已核对").trim().slice(0, 32) };
+    return { removedAnswers, removedComments, removed: removedAnswers + removedComments, fixed, note: String(out.note || "已核对").trim().slice(0, 32) };
   }
 
   async function runPoolAuditAndCleanup() {
@@ -3168,16 +3416,17 @@
 
     const classified = DB.items.filter((x) => !isPending(x));
     if (!classified.length) return toast("暂无可巡检概念");
-    // 优先巡检有未审核新比方或尚未核对过的概念；若都核对过则全量复检
-    const dirty = classified.filter((it) => !it.auditedAt || (it.answers || []).some((a) => !a.audited));
+    // 优先巡检有未审核新比方/新评论或尚未核对过的概念；若都核对过则全量复检
+    const dirty = classified.filter((it) => !it.auditedAt || (it.answers || []).some((a) => !a.audited) || (it.followups || []).some((q) => !q.audited));
     const targets = dirty.length ? dirty : classified;
 
     ui.batchAiRunning = true;
     ui.batchAiStop = false;
-    ui.batchAiLogs = [`🧹 审校 AI (${reviewer.label}) 开始巡检 ${targets.length} 个概念与比方池…`];
+    ui.settingsOpen = true;
+    ui.batchAiLogs = [`🧹 审校 AI (${reviewer.label}) 开始巡检 ${targets.length} 个概念（含比方池与评论区）…`];
     render();
 
-    let totalRemoved = 0, totalFixed = 0;
+    let totalAnsRemoved = 0, totalCmtRemoved = 0, totalFixed = 0;
     for (let i = 0; i < targets.length; i++) {
       if (ui.batchAiStop) { ui.batchAiLogs.push("⏹ 已手动停止巡检"); break; }
       const it = targets[i];
@@ -3185,21 +3434,27 @@
       if (route().page === "me") render();
       try {
         const res = await auditOneConceptAndPool(it, reviewer);
-        totalRemoved += res.removed;
+        totalAnsRemoved += res.removedAnswers;
+        totalCmtRemoved += res.removedComments;
         if (res.fixed) totalFixed++;
-        const badge = (res.removed || res.fixed) ? "🛠️" : "✓";
-        ui.batchAiLogs[logIdx] = `${badge} ${it.name}：${res.note}${res.removed ? `（已删 ${res.removed} 条）` : ""}`;
+        const changed = res.removedAnswers || res.removedComments || res.fixed;
+        const badge = changed ? "🛠️" : "✓";
+        const extra = (res.removedAnswers || res.removedComments)
+          ? `（删比方 ${res.removedAnswers} / 删评论 ${res.removedComments}）`
+          : "";
+        ui.batchAiLogs[logIdx] = `${badge} ${it.name}：${res.note}${extra}`;
       } catch (err) {
         ui.batchAiLogs[logIdx] = `✗ ${it.name}：${err.message}`;
       }
       if (route().page === "me") render();
     }
 
-    ui.batchAiLogs.push(`巡检结束：共清理不合格比方 ${totalRemoved} 条，纠偏溯源 ${totalFixed} 处`);
+    if (totalAnsRemoved || totalCmtRemoved || totalFixed) ui.changelogOpen = true;
+    ui.batchAiLogs.push(`巡检结束：清理比方 ${totalAnsRemoved} 条、垃圾评论 ${totalCmtRemoved} 条，纠偏溯源 ${totalFixed} 处（详见下方台账，可随时撤销）`);
     ui.batchAiRunning = false;
     ui.batchAiStop = false;
     render();
-    toast(`巡检完成：清理 ${totalRemoved} 条比方`);
+    toast(`巡检完成：清理比方 ${totalAnsRemoved} / 评论 ${totalCmtRemoved}`);
   }
 
   // ------------------------- 全局事件 -------------------------
@@ -3213,6 +3468,10 @@
     if (t.id === "origin-drawer" && t.dataset.item) {
       ui.originOpen[t.dataset.item] = t.open;
       requestAnimationFrame(() => redrawExamPaper(t.dataset.item));
+    } else if (t.id === "me-settings-drawer") {
+      ui.settingsOpen = t.open;
+    } else if (t.id === "ai-changelog-drawer") {
+      ui.changelogOpen = t.open;
     }
   }, true);
 
@@ -3340,6 +3599,17 @@
       runPoolAuditAndCleanup();
     } else if (act === "stop-batch-ai") {
       ui.batchAiStop = true;
+    } else if (act === "undo-ai-log") {
+      ui.settingsOpen = true;
+      ui.changelogOpen = true;
+      undoAiChangelog(id);
+    } else if (act === "clear-ai-logs") {
+      if (!confirm("确定清空 AI 修改台账吗？（清空后已删除条目将无法再从此恢复）")) return;
+      DB.aiChangelog = [];
+      saveDB();
+      ui.settingsOpen = true;
+      render();
+      toast("已清空台账");
     } else if (act === "sm-footprint") {
       const vCount = DB.items.filter((it) => USER.visited[it.id]).length;
       if (!ui.smFootprint && !vCount) return toast("还没看过任何概念");
@@ -3466,7 +3736,7 @@
       if (!text) return;
       const found = findQuestion(qId); if (!found) return;
       if (!Array.isArray(found.q.replies)) found.q.replies = [];
-      found.q.replies.push({ id: uid("fr"), text, author: fmtHandle(USER.handle), createdAt: Date.now() });
+      found.q.replies.push({ id: uid("fr"), text, author: fmtHandle(USER.handle), mine: true, createdAt: Date.now() });
       ui.replyOpen = "";
       saveDB(); render();
     }
