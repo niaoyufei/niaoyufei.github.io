@@ -219,9 +219,10 @@
     settingsOpen: false,
     changelogOpen: false,
     meFilter: "all",
-    rankTab: "reclaim",      // 'reclaim' | 'metaphors' | 'pioneers'
+    rankTab: "reclaim",      // 'reclaim' | 'scholars' | 'metaphors' | 'pioneers'
     cloudStatus: "local",    // 'local' | 'syncing' | 'synced' | 'offline'
-    authUser: null           // Supabase auth user object if logged in
+    authUser: null,          // Supabase auth user object if logged in
+    authPendingEmail: ""     // Email awaiting 6-digit OTP or magic link
   };
 
   const t = (zh, en) => (ui.lang === "en" ? en : zh);
@@ -363,7 +364,8 @@
       version: 9,
       cats: SEED_CATS.map((c) => ({ ...c })),
       items: SEED_ITEMS.map((it, k) => hydrateSeedItem(it, k, now)),
-      aiChangelog: []
+      aiChangelog: [],
+      scholars: []
     };
   }
 
@@ -466,6 +468,7 @@
       }
     }
     if (!Array.isArray(db.aiChangelog)) db.aiChangelog = [];
+    if (!Array.isArray(db.scholars)) db.scholars = [];
     db.version = 9;
     return db;
   }
@@ -498,15 +501,35 @@
 
   let userSaveTimer = null;
   function scheduleUserCloudSave() {
-    if (!ui.authUser) return;
     clearTimeout(userSaveTimer);
-    userSaveTimer = setTimeout(() => pushPrivateUserState(), 900);
+    userSaveTimer = setTimeout(() => {
+      if (ui.authUser) pushPrivateUserState();
+      else pushPublicScholarProfile();
+    }, 900);
+  }
+
+  async function pushPublicScholarProfile() {
+    const sb = getSb();
+    if (!sb) return;
+    const { lit } = uCounts();
+    if (!lit && !ui.authUser) return;
+    try {
+      await sb.from("sike_profiles").upsert({
+        actor_id: getActorId(),
+        auth_user_id: ui.authUser?.id || null,
+        handle: fmtHandle(USER.handle),
+        is_verified: Boolean(ui.authUser),
+        lit_count: lit,
+        updated_at: new Date().toISOString()
+      });
+    } catch {}
   }
 
   async function pushPrivateUserState() {
     const sb = getSb();
     if (!sb || !ui.authUser) return;
     try {
+      const { lit } = uCounts();
       await sb.from("sike_user_state").upsert({
         user_id: ui.authUser.id,
         handle: USER.handle,
@@ -521,6 +544,7 @@
         auth_user_id: ui.authUser.id,
         handle: fmtHandle(USER.handle),
         is_verified: true,
+        lit_count: lit,
         updated_at: new Date().toISOString()
       });
     } catch {}
@@ -557,12 +581,13 @@
     if (!sb) return;
     ui.cloudStatus = "syncing";
     try {
-      const [cRes, itRes, mRes, qRes, lRes] = await Promise.all([
+      const [cRes, itRes, mRes, qRes, lRes, pRes] = await Promise.all([
         sb.from("sike_categories").select("*").order("sort_order", { ascending: true }),
         sb.from("sike_concepts").select("*"),
         sb.from("sike_metaphors").select("*").eq("deleted", false),
         sb.from("sike_comments").select("*").eq("deleted", false),
-        sb.from("sike_ai_changelog").select("*").order("ts", { ascending: false }).limit(120)
+        sb.from("sike_ai_changelog").select("*").order("ts", { ascending: false }).limit(120),
+        sb.from("sike_profiles").select("actor_id,handle,lit_count,is_verified").gt("lit_count", 0).order("lit_count", { ascending: false }).limit(50)
       ]);
       if (cRes.error || itRes.error || mRes.error) throw new Error(cRes.error?.message || itRes.error?.message || mRes.error?.message);
 
@@ -669,6 +694,15 @@
         }));
       }
 
+      if (Array.isArray(pRes?.data)) {
+        DB.scholars = pRes.data.map((rp) => ({
+          key: rp.actor_id,
+          handle: fmtHandle(rp.handle),
+          lit: Number(rp.lit_count) || 0,
+          verified: !!rp.is_verified
+        }));
+      }
+
       ui.cloudStatus = "synced";
       saveDB();
       if (!ui.penOpen) render();
@@ -762,15 +796,43 @@
     const sb = getSb();
     if (!sb) return;
     try {
+      // 处理 Supabase 邮箱登录回调（兼容 PKCE ?code= 与 Implicit #access_token=，避免和单页 #/ 路由冲突）
+      const rawHash = location.hash || "";
+      const rawSearch = location.search || "";
+      const hashParams = new URLSearchParams(rawHash.startsWith("#") ? rawHash.slice(1) : rawHash);
+      const searchParams = new URLSearchParams(rawSearch.startsWith("?") ? rawSearch.slice(1) : rawSearch);
+
+      const authErr = hashParams.get("error_description") || searchParams.get("error_description");
+      if (authErr) {
+        toast(t(`登录失败：${authErr}`, `Sign-in failed: ${authErr}`));
+        history.replaceState(null, "", location.pathname + "#/me");
+      } else if (searchParams.get("code")) {
+        const { error } = await sb.auth.exchangeCodeForSession(location.href);
+        if (error) toast(error.message);
+        else toast(t("✓ 登录成功，云端同步已开启", "✓ Signed in — cloud sync active"));
+        history.replaceState(null, "", location.pathname + "#/me");
+      } else if (hashParams.get("access_token") && hashParams.get("refresh_token")) {
+        const { error } = await sb.auth.setSession({
+          access_token: hashParams.get("access_token"),
+          refresh_token: hashParams.get("refresh_token")
+        });
+        if (error) toast(error.message);
+        else toast(t("✓ 登录成功，云端同步已开启", "✓ Signed in — cloud sync active"));
+        history.replaceState(null, "", location.pathname + "#/me");
+      }
+
       const { data } = await sb.auth.getSession();
       ui.authUser = data?.session?.user || null;
-      if (ui.authUser) await pullAndMergePrivateUserState();
+      if (ui.authUser) {
+        await pullAndMergePrivateUserState();
+        render();
+      }
       sb.auth.onAuthStateChange(async (_ev, session) => {
         const prev = ui.authUser?.id;
         ui.authUser = session?.user || null;
         if (ui.authUser && ui.authUser.id !== prev) {
           await pullAndMergePrivateUserState();
-          toast(t("已登录，云端同步已开启", "Signed in — cloud sync active"));
+          toast(t("✓ 已登录，云端同步已开启", "✓ Signed in — cloud sync active"));
           render();
         } else if (!ui.authUser && prev) {
           render();
@@ -937,7 +999,9 @@
     return { total, lit, level, label: names[level], badgeCls, nextTarget, remaining: Math.max(0, nextTarget - lit), pct, breaker: reclaimedByMe > 0, reclaimedByMe };
   }
 
-  // ------------------------- 人类贡献榜统计 -------------------------
+  // ------------------------- 人类贡献榜统计（彻底排除预置种子假人名，只排真实人类且不剧透具体比方） -------------------------
+  const isSeedActor = (aid) => !aid || aid === "ai" || String(aid).startsWith("seed_");
+
   function computeLeaderboards() {
     const map = new Map();
     const ensure = (key, handle) => {
@@ -949,30 +1013,45 @@
     };
 
     for (const it of DB.items) {
-      // 拓荒捕手榜：仅统计已通过 AI 整合正式入库的概念（防刷水）
-      if (it.contributorHandle) {
+      // 拓荒捕手榜：仅统计真实人类贡献且已通过 AI 整合正式入库的概念（防刷水）
+      if (it.contributorHandle && !isSeedActor(it.contributorId)) {
         const p = ensure(it.contributorId || `h:${it.contributorHandle}`, it.contributorHandle);
         if (isPending(it)) p.pendingPioneers++;
         else p.pioneers++;
       }
       if (isPending(it)) continue;
       const winner = reclaimingAuthor(it);
-      if (winner) {
-        const wRow = ensure(winner.authorId || `h:${winner.author}`, winner.author);
+      if (winner && !isSeedActor(winner.authorId)) {
+        const wRow = ensure(winner.authorId, winner.author);
         wRow.reclaimed++;
       }
       for (const a of visibleAnswers(it)) {
-        if (a.isAI) continue;
-        const row = ensure(a.authorId || `h:${a.author}`, a.author);
+        if (a.isAI || isSeedActor(a.authorId)) continue;
+        const row = ensure(a.authorId, a.author);
         row.metaphors++;
         row.likes += (a.likes || []).length;
       }
     }
 
+    // 点亮学霸榜：汇总云端真实用户的已点亮数 + 当前用户的实时本地已点亮数（完全不涉及比方归属，零剧透）
+    const scholarMap = new Map();
+    for (const s of (DB.scholars || [])) {
+      if (isSeedActor(s.key) || !(s.lit > 0)) continue;
+      scholarMap.set(s.key, { key: s.key, handle: fmtHandle(s.handle), lit: s.lit, verified: !!s.verified });
+    }
+    const myLit = uCounts().lit;
+    const myKey = getActorId();
+    if (myLit > 0) {
+      const prev = scholarMap.get(myKey);
+      scholarMap.set(myKey, { key: myKey, handle: fmtHandle(USER.handle), lit: Math.max(myLit, prev?.lit || 0), verified: Boolean(ui.authUser || prev?.verified) });
+    }
+    const scholars = [...scholarMap.values()].sort((a, b) => b.lit - a.lit);
+
     const all = [...map.values()];
     return {
-      reclaim: all.filter((r) => r.reclaimed > 0 || r.likes > 0 || r.metaphors > 0)
+      reclaim: all.filter((r) => r.reclaimed > 0 || r.likes > 0)
         .sort((a, b) => b.reclaimed - a.reclaimed || b.likes - a.likes || b.metaphors - a.metaphors),
+      scholars,
       metaphors: all.filter((r) => r.metaphors > 0)
         .sort((a, b) => b.metaphors - a.metaphors || b.likes - a.likes),
       pioneers: all.filter((r) => r.pioneers > 0 || r.pendingPioneers > 0)
@@ -2283,16 +2362,25 @@
 
   function renderRank() {
     const boards = computeLeaderboards();
+    const g = globalScore();
     const tabBtn = (k, label) => `<button type="button" class="chip" data-action="rank-tab" data-tab="${k}" aria-pressed="${ui.rankTab === k}">${label}</button>`;
     const list = boards[ui.rankTab] || [];
     const myActor = getActorId();
     const medal = (i) => (i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `#${i + 1}`);
 
     const ruleNote = ui.rankTab === "reclaim"
-      ? t("按成功从 AI 手里收复的概念数排序（同数按人类比方总赞数排序）", "Ranked by concepts reclaimed from AI, then total human metaphor likes")
-      : ui.rankTab === "metaphors"
-        ? t("仅统计有效比方（被 AI 巡检清理移入回收站的不计入）", "Counts only valid metaphors (deleted spam is excluded)")
-        : t("仅统计已通过站长双 AI 整合正式入库的概念（杜绝乱填刷榜）", "Counts only blank concepts approved & integrated into the map");
+      ? t("只统计真实人类汇总战绩（卡片继续匿名盲测，不剧透具体比方归属）", "Real human totals only — cards remain blind-tested so AI vs. human isn't spoiled")
+      : ui.rankTab === "scholars"
+        ? t("按全站点亮概念数排序（需同时满足：理解度 ≥80% 且 写过批注或比方）", "Ranked by total lit concepts (requires Grasp ≥80% AND a note or metaphor)")
+        : ui.rankTab === "metaphors"
+          ? t("只统计真实人类提交的有效比方（不含预置种子，被清理的不计入）", "Counts valid human-submitted metaphors only (excludes seed & deleted items)")
+          : t("仅统计已通过站长双 AI 整合正式入库的概念（杜绝乱填刷榜）", "Counts only blank concepts approved & integrated into the map");
+
+    const emptyCopy = ui.rankTab === "reclaim"
+      ? t(`🤖 AI 暂时守住全部 ${g.ai} 颗星，等你写一条高赞比方拿下人类首杀！`, `🤖 AI still holds all ${g.ai} stars — write a top metaphor to claim the first human kill!`)
+      : ui.rankTab === "scholars"
+        ? t("点亮 1 个概念（理解度 ≥80% 且留过批注或比方）即可登上学霸榜！", "Light up your first concept (Grasp ≥80% + note or metaphor) to join!")
+        : t("虚位以待，快去写比方或贡献新概念上榜吧！", "No entries yet — write a metaphor or add a concept to claim #1!");
 
     const rowsHtml = list.length ? list.slice(0, 30).map((r, i) => {
       const isMe = r.key === myActor || r.key === USER.actorId;
@@ -2301,6 +2389,11 @@
         statHtml = `<div class="text-right font-mono text-xs shrink-0">
           <span class="c-hu font-bold">⚔️ ${r.reclaimed}</span>
           <span class="text-[#8C867B] ml-2">👍 ${r.likes}</span>
+        </div>`;
+      } else if (ui.rankTab === "scholars") {
+        statHtml = `<div class="text-right font-mono text-xs shrink-0">
+          <span class="font-bold text-amber-800">🌟 ${r.lit}</span>
+          <span class="text-[#9A958C] text-[10px] ml-1">/ ${DB.items.filter((x) => !isPending(x)).length}</span>
         </div>`;
       } else if (ui.rankTab === "metaphors") {
         statHtml = `<div class="text-right font-mono text-xs shrink-0">
@@ -2321,13 +2414,13 @@
         </div>
         ${statHtml}
       </div>`;
-    }).join("") : `<p class="text-center text-xs text-[#8C867B] py-8">${t("虚位以待，快去写比方或贡献新概念上榜吧！", "No entries yet — write a metaphor or add a concept to claim #1!")}</p>`;
+    }).join("") : `<p class="text-center text-xs text-[#6E6A61] py-8 px-4 leading-relaxed">${emptyCopy}</p>`;
 
     return `<section class="space-y-4">
       <header class="flex items-center justify-between gap-2">
         <div>
           <h1 class="font-ed text-2xl font-bold">🏆 ${t("人类贡献榜", "Leaderboard")}</h1>
-          <p class="text-xs text-[#6E6A61] mt-0.5">${t("中英双语全球合并计分，实时同步", "Unified global ranking across Chinese & English")}</p>
+          <p class="text-xs text-[#6E6A61] mt-0.5">${t("中英双语全球合并计分，只排真实人类", "Unified global ranking for real humans across EN & 中文")}</p>
         </div>
         ${langToggleBtn()}
       </header>
@@ -2335,9 +2428,10 @@
       ${identityBannerHtml()}
 
       <div class="flex flex-wrap gap-1.5" role="group">
-        ${tabBtn("reclaim", t("⚔️ 收复破壁榜", "⚔️ Breakers"))}
-        ${tabBtn("metaphors", t("✍️ 妙喻高产榜", "✍️ Metaphors"))}
-        ${tabBtn("pioneers", t("🪐 拓荒捕手榜", "🪐 Pioneers"))}
+        ${tabBtn("reclaim", t("⚔️ 收复破壁", "⚔️ Breakers"))}
+        ${tabBtn("scholars", t("🌟 点亮学霸", "🌟 Scholars"))}
+        ${tabBtn("metaphors", t("✍️ 妙喻高产", "✍️ Metaphors"))}
+        ${tabBtn("pioneers", t("🪐 拓荒捕手", "🪐 Pioneers"))}
       </div>
 
       <div class="card p-3.5 space-y-2">
@@ -2655,10 +2749,10 @@
     return `<section class="text-center py-16 space-y-3"><p class="text-sm text-[#8C867B]">${t("未找到页面", "Page not found")}</p><a href="#/" class="text-xs underline">${t("回首页", "Back home")}</a></section>`;
   }
 
-  // ------------------------- 登录弹窗渲染 -------------------------
-  function openAuthDialog() {
-    const dlg = $("#auth-dialog"), body = $("#auth-dialog-body");
-    if (!dlg || !body) return;
+  // ------------------------- 登录弹窗渲染（支持链接 + 6 位验证码原地登录） -------------------------
+  function renderAuthDialogBody() {
+    const body = $("#auth-dialog-body");
+    if (!body) return;
     if (ui.authUser) {
       body.innerHTML = `
         <div class="flex items-center justify-between">
@@ -2674,18 +2768,31 @@
           <h2 class="font-ed text-lg font-bold">🔐 ${t("登录认领战绩", "Sign in to Claim & Sync")}</h2>
           <button type="button" data-action="close-auth" class="text-[#8C867B] hover:text-[#1C1B18] text-lg leading-none">&times;</button>
         </div>
-        <p class="text-xs text-[#6E6A61] leading-relaxed">${t("支持免密邮箱链接或 Google 一键登录，自动同步你的红笔批注、学科段位与贡献榜排名。", "Passwordless email link or Google sign-in. Syncs your red-pen notes, ranks, and leaderboard stats across devices.")}</p>
+        <p class="text-xs text-[#6E6A61] leading-relaxed">${t("支持邮箱免密登录或 Google 一键登录，跨设备同步红笔批注、学科段位与贡献榜排名。", "Email sign-in or Google OAuth. Syncs your red-pen notes, ranks, and leaderboard stats across devices.")}</p>
         <button type="button" data-action="auth-google" class="w-full py-2.5 px-3 rounded-xl border border-[#D4CFC3] bg-[#FCFBF9] hover:border-[#1C1B18] text-xs font-semibold flex items-center justify-center gap-2 transition">
           <span>G</span><span>${t("使用 Google 一键登录", "Continue with Google")}</span>
         </button>
-        <div class="text-center text-[11px] text-[#9A958C]">${t("或使用邮箱免密登录", "or email magic link")}</div>
+        <div class="text-center text-[11px] text-[#9A958C]">${t("或使用邮箱登录（链接 / 6位验证码）", "or email (magic link / 6-digit code)")}</div>
         <form id="auth-email-form" class="space-y-2.5">
-          <input id="auth-email-input" type="email" required placeholder="you@example.com"
+          <input id="auth-email-input" type="email" required value="${esc(ui.authPendingEmail)}" placeholder="you@example.com"
             class="w-full bg-[#F7F6F2] border border-[#D4CFC3] rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-[#1C1B18]">
-          <button type="submit" class="w-full py-2.5 rounded-xl bg-[#1C1B18] hover:bg-[#33302B] text-[#F7F6F2] text-xs font-semibold">${t("发送登录链接到邮箱", "Send Magic Link")}</button>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-[#1C1B18] hover:bg-[#33302B] text-[#F7F6F2] text-xs font-semibold">${ui.authPendingEmail ? t("重新发送登录邮件", "Resend Email") : t("发送登录邮件", "Send Login Email")}</button>
         </form>
-        <p id="auth-msg" class="text-xs text-center text-emerald-700 hidden"></p>`;
+        ${ui.authPendingEmail ? `<form id="auth-otp-form" class="pt-3 border-t border-dashed border-[#DFDCD2] space-y-2">
+          <p class="text-[11px] text-emerald-800 leading-relaxed">${t(`已发至 ${ui.authPendingEmail}：可直接点邮件里的登录链接，或输入邮件里的 6 位验证码原地登录。`, `Sent to ${ui.authPendingEmail}: click the link in your email OR enter the 6-digit code below.`)}</p>
+          <div class="flex items-center gap-2">
+            <input id="auth-otp-input" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" required placeholder="${t("6 位验证码", "6-digit code")}"
+              class="flex-1 min-w-0 bg-[#FCFBF9] border border-[#D4CFC3] rounded-xl px-3 py-2 text-sm font-mono tracking-widest text-center focus:outline-none focus:border-[#1C1B18]">
+            <button type="submit" class="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold shrink-0">${t("验证登录", "Verify")}</button>
+          </div>
+        </form>` : ""}`;
     }
+  }
+
+  function openAuthDialog() {
+    const dlg = $("#auth-dialog");
+    if (!dlg) return;
+    renderAuthDialogBody();
     dlg.showModal();
   }
 
@@ -3363,10 +3470,27 @@ JSON 格式：
       e.preventDefault();
       const email = $("#auth-email-input")?.value.trim(); if (!email) return;
       const sb = getSb(); if (!sb) return toast(t("云端服务未就绪", "Cloud client not ready"));
-      const msgEl = $("#auth-msg");
       const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname } });
       if (error) { toast(error.message); return; }
-      if (msgEl) { msgEl.textContent = t("登录链接已发送到你的邮箱，点击邮件即可完成登录！", "Magic link sent! Check your email to finish signing in."); msgEl.classList.remove("hidden"); }
+      ui.authPendingEmail = email;
+      renderAuthDialogBody();
+      $("#auth-otp-input")?.focus();
+      toast(t("登录邮件已发送", "Login email sent"));
+    } else if (f.id === "auth-otp-form") {
+      e.preventDefault();
+      const token = $("#auth-otp-input")?.value.trim();
+      const email = ui.authPendingEmail || $("#auth-email-input")?.value.trim();
+      if (!email || !token) return;
+      const sb = getSb(); if (!sb) return toast(t("云端服务未就绪", "Cloud client not ready"));
+      let { data, error } = await sb.auth.verifyOtp({ email, token, type: "email" });
+      if (error) ({ data, error } = await sb.auth.verifyOtp({ email, token, type: "magiclink" }));
+      if (error) { toast(t(`验证失败：${error.message}`, `Verification failed: ${error.message}`)); return; }
+      ui.authUser = data?.user || data?.session?.user || null;
+      ui.authPendingEmail = "";
+      $("#auth-dialog")?.close();
+      await pullAndMergePrivateUserState();
+      render();
+      toast(t("✓ 登录成功，云端同步已开启", "✓ Signed in — cloud sync active"));
     }
   });
 
