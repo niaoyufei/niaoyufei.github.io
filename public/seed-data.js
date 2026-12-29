@@ -1,4 +1,4 @@
-// 死磕黑板 v3.0 · 85 个中英双语核心概念底盘（心理学 30 · 经济学 30 · 其余 8 学科 25）
+// 死磕黑板 v3.1 · 85 个中英双语核心概念底盘（心理学 30 · 经济学 30 · 其余 8 学科 25；初始比方全归 AI 守擂）
 window.SIKE_SEED_CATS = [
   {
     "id": "philo",
@@ -123,8 +123,8 @@ window.SIKE_SEED_ITEMS = [
     "ans": [
       [
         "人体细胞几年就换掉一大半，所以我跟前任说“我已经不是以前那个人了”，她回“那你把以前借我的钱还我”。",
-        false,
-        "@不想还钱的老李",
+        true,
+        "AI",
         "Most of the cells in the human body turn over every few years, so I told my ex, 'I'm literally not the same person anymore.' She texted back: 'Cool, then have that guy pay back the money you borrowed.'",
         [
           {
@@ -161,8 +161,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "我奶奶的毛衣，袖口补过、领子拆了重织、前襟换了线，她说这还是爷爷送的那件。我觉得她说得对，船是不是原来那条，看的是谁在乎它。",
-        false,
-        "@织毛衣的孙女",
+        true,
+        "AI",
         "Grandma's sweater has had its cuffs darned, its collar unraveled and re-knitted, and its front panel re-threaded—and she still calls it the sweater Grandpa gave her. Honestly, she's right: whether the ship is still the same ship depends on who cares enough to keep it sailing.",
         []
       ]
@@ -206,8 +206,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "全麻手术醒来前做了一个无比真实的梦，梦里我还掐了自己一下觉得疼，醒来才发现“觉得疼”本身也是大脑自己伪造的。",
-        false,
-        "@全麻刚醒的人",
+        true,
+        "AI",
         "Right before waking up from general anesthesia, I had an ultra-vivid dream where I pinched myself and actually felt pain. Waking up taught me that 'feeling pain' is forged inside the brain too.",
         []
       ],
@@ -227,8 +227,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "猫追激光笔红点追了一晚上，对它的视觉神经来说猎物百分百存在，它永远没法知道墙角坐着个捏激光笔的人。",
-        false,
-        "@养猫第四年",
+        true,
+        "AI",
         "My cat chased a red laser dot across the living room all evening. To his optic nerve, the prey was 100% real—and he has no way of ever conceiving the human sitting in the corner clicking a pen.",
         []
       ]
@@ -264,8 +264,8 @@ window.SIKE_SEED_ITEMS = [
     "ans": [
       [
         "翻出十年前写的QQ空间说说，脚趾抠出三室一厅，完全理解不了那人脑子里装的啥——但支付宝花呗账单提醒我，法律上我俩确实是同一个人。",
-        false,
-        "@黑历史考古学家",
+        true,
+        "AI",
         "Dug up my social-media posts from ten years ago and cringed so hard my toes curled—I genuinely cannot fathom what was inside that kid's head. Then my credit-card statement arrived to remind me that legally, we are very much the same person.",
         []
       ],
@@ -292,8 +292,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "外公患阿尔茨海默病后不记得任何人了，按洛克的记忆标准他好像不在了，但握住他手那一刻我们全家都知道他还在。",
-        false,
-        "@陪护家属",
+        true,
+        "AI",
         "After Alzheimer's took Grandpa's memories, he couldn't recognize any of us. By Locke's memory test he was gone—yet the moment we held his hand, the whole family knew he was still there.",
         []
       ]
@@ -329,8 +329,8 @@ window.SIKE_SEED_ITEMS = [
     "ans": [
       [
         "我妈觉得我不回消息是谈恋爱了、被骗了、心情不好，其实我就是手机静音在打游戏。",
-        false,
-        "@静音模式常驻",
+        true,
+        "AI",
         "When I don't text back for two hours, my mom constructs a three-act drama involving a secret romance, a kidnapping scam, or a mental breakdown. My phone was on silent while I played ranked matches.",
         []
       ],
@@ -343,8 +343,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "带教老师第一天就跟我说：听到马蹄声，先想马，别想斑马。",
-        false,
-        "@规培医生小周",
+        true,
+        "AI",
         "Day one on the hospital ward, my attending resident told me: 'When you hear hoofbeats in the hallway, think horses before zebras.'",
         []
       ],
@@ -395,15 +395,15 @@ window.SIKE_SEED_ITEMS = [
     "ans": [
       [
         "过年饭桌上二舅最爱拿某首富初中辍学身家百亿来教育小孩“读书没用”。但他从来不去采访那十万个同样辍学、现在连泡面都吃不起的同龄人——失败的人根本没机会上电视。",
-        false,
-        "@小镇做题家小陈",
+        true,
+        "AI",
         "Every holiday dinner my uncle lectures the kids that 'college is useless' because some tech billionaire dropped out of middle school. He never interviews the 100,000 other dropouts currently struggling to afford instant noodles—failures don't get invited onto talk shows.",
         []
       ],
       [
         "评论区天天有人感叹：“现在的房子全是豆腐渣，你看古代的木塔石桥几百年都不倒！”废话，古代那 99.9% 不结实的房子早塌成泥了，熬到今天的本来就是万里挑一。",
-        false,
-        "@土木老狗老赵",
+        true,
+        "AI",
         "Comment sections love sighing, 'Modern buildings are trash—look at those ancient timber towers and stone bridges still standing after 800 years!' Yeah, because the 99.9% of ancient buildings that were shoddy collapsed into mud centuries ago.",
         []
       ],
@@ -460,8 +460,8 @@ window.SIKE_SEED_ITEMS = [
     "ans": [
       [
         "考研第三年，家里都说再坚持一年，前两年不能白费。后来我去工作了才明白，“白费”的不是那两年，是我本来打算继续搭进去的第三、第四年。",
-        false,
-        "@三战后上岸职场",
+        true,
+        "AI",
         "Three years into failing grad-school entrance exams, everyone told me to push one more year so the first two wouldn't 'go to waste.' Only after taking a job did I realize what was actually being wasted wasn't the first two years—it was the third and fourth I almost threw in after them.",
         []
       ],
@@ -518,8 +518,8 @@ window.SIKE_SEED_ITEMS = [
     "ans": [
       [
         "每次洗完车第二天必下雨。不是老天针对你，是你总挑灰最厚、闷热低气压那天去洗，正好撞上冷空气。",
-        false,
-        "@露天停车位怨种",
+        true,
+        "AI",
         "Wash your car and it rains the next morning. The sky isn't out to get you—you only bother washing it when dust builds up during muggy, low-pressure weather right before a cold front rolls through.",
         []
       ],
@@ -539,8 +539,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "早上赶高铁，手里端着刚涂好花生酱的吐司，心里默念千万别掉——掉了，酱那面朝下。",
-        false,
-        "@早八赶车人",
+        true,
+        "AI",
         "Sprinting for an 8 a.m. train carrying freshly peanut-buttered toast, praying 'please don't drop'—it drops, peanut-butter side down.",
         []
       ],
@@ -583,8 +583,8 @@ window.SIKE_SEED_ITEMS = [
     "ans": [
       [
         "我爸每天晚上十点准时发“早点睡”，这条我早就不看了。哪天他没发，我立刻打电话过去。",
-        false,
-        "@异地上班的女儿",
+        true,
+        "AI",
         "My dad texts 'Go to bed early' at 10 p.m. sharp every night; I barely glance at it anymore. The one night it didn't arrive, I called him within thirty seconds.",
         []
       ],
@@ -649,8 +649,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "测胎压时，气压表接上气嘴那一下必须先“噗”地放掉一点气才能读数——你测到的，已经是被你放过气的胎压。",
-        false,
-        "@修车铺老周",
+        true,
+        "AI",
         "Press a tire-pressure gauge onto the valve stem and you always hear that tiny 'psst' of escaping air before a reading shows up—the pressure on the dial is already slightly lower than what was in the tire.",
         []
       ],
@@ -721,8 +721,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "我们为了抓它，在地下一千多米灌了几万吨超纯水，蹲好几天才逮到几个。它穿过整个地球都不带减速的。",
-        false,
-        "@地下实验室搬砖人",
+        true,
+        "AI",
         "To catch them, our crew poured tens of thousands of tons of ultra-pure water into a cavern a kilometer underground and waited days just to snag a few flashes. Most neutrinos shoot through the entire planet without even tapping the brakes.",
         []
       ]
@@ -759,15 +759,15 @@ window.SIKE_SEED_ITEMS = [
     "ans": [
       [
         "殖民时期为了消灭眼镜蛇，政府悬赏死蛇。结果大家开始养蛇换钱；悬赏一取消，养殖户把蛇全放了，街上的蛇比原来还多。",
-        false,
-        "@野生经济史官",
+        true,
+        "AI",
         "Colonial officials tried to wipe out wild cobras by paying cash bounties for dead snakes. Locals promptly started breeding cobras for the payout; when the government scrapped the bounty, breeders dumped their worthless stock, leaving more cobras loose in the streets than before.",
         []
       ],
       [
         "为了让孩子运动，我规定每天挥拍 500 下才能看电视，还在拍柄装了计数器。第三天推门一看，他瘫在沙发上两根手指抖拍子，计数 800，汗一滴没流。",
-        false,
-        "@被娃反杀的老张",
+        true,
+        "AI",
         "To get my kid exercising, I required 500 badminton swings a day before TV time and clipped a motion counter to the handle. Day three, I cracked open his door: he was sprawled horizontal on the couch twitching the grip with two fingers—counter at 800, sweat at zero.",
         []
       ],
@@ -794,8 +794,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "客服每天必须拿 15 个五星才发绩效，于是遇到难缠客户就自掏 5 块红包求好评——好评率 100%，产品烂在哪老板永远不知道。",
-        false,
-        "@电商老运营",
+        true,
+        "AI",
         "Support reps needed fifteen 5-star ratings a day to unlock their bonus, so whenever an angry customer came along they Venmo'd $1 out of pocket for a 5-star review. Satisfaction hit 100%, and management never learned why the product was broken.",
         []
       ]
@@ -846,8 +846,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "演唱会前排一个人站起来，后面全被迫站起来。两万人站得腿酸，谁的视野也没变好，但谁先坐下谁就只能看屁股。",
-        false,
-        "@看台罚站观众",
+        true,
+        "AI",
         "One person in the front row stands up at a concert, forcing every row behind to stand too. Twenty thousand people end up with aching legs and the exact same view they had sitting down—yet whoever sits first stares at a wall of backs.",
         []
       ],
@@ -921,8 +921,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "装修时我在外地，跟工长、水电工、设计师分别打电话，每人转述的“业主要求”都不一样，最后插座位置是三个版本的平均值。",
-        false,
-        "@异地装修受害者",
+        true,
+        "AI",
         "Remodeling an apartment remotely, I called the contractor, electrician, and designer separately. Each relayed a slightly different version of 'what the owner wants' to the others, and my wall outlets ended up installed at the mathematical average of three different blueprints.",
         []
       ]
@@ -966,8 +966,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "相亲市场上要是谁都能吹自己年薪百万还不查流水，真正老实攒钱的人嫌解释太累干脆退出，最后只剩嘴最甜的骗子在场子里互刷。",
-        false,
-        "@相亲退坑选手",
+        true,
+        "AI",
         "On a dating app where anyone can claim a seven-figure salary with zero verification, honest savers get tired of proving themselves and delete the app, leaving smooth-talking scammers swiping on each other.",
         []
       ],
@@ -987,8 +987,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "菜市场不让挑拣的盲盒草莓，卖8块一斤你觉得划算，买回家打开一看底下全是烂的——因为好草莓摊主早单挑出来卖30一斤了。",
-        false,
-        "@早市买菜老王",
+        true,
+        "AI",
         "Pre-boxed strawberries at the market where you're not allowed to pick your own look like a steal at $2 a box—until you get home and find mush underneath, because the vendor already culled every prime berry to sell loose at $8 a pound.",
         []
       ]
@@ -1032,8 +1032,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "我做饭比外卖快、拖地也比保洁干净，但周末一共就两天，我把时间省下来接个私活赚的钱够请三次保洁。",
-        false,
-        "@算账型打工人",
+        true,
+        "AI",
         "I cook faster than delivery arrives and mop cleaner than a housecleaner, yet weekends are forty-eight hours long—one freelance gig in those saved hours pays for three housecleanings with cash left over.",
         []
       ],
@@ -1053,8 +1053,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "厨房里大厨切葱其实比配菜小哥利索，可灶台火不等人，让大厨专心颠勺、小哥切葱，整桌菜才能同时上齐。",
-        false,
-        "@后厨学徒",
+        true,
+        "AI",
         "The head chef chops scallions cleaner than the prep cook, yet the wok burner won't wait—keeping the chef on the flame while the apprentice chops scallions is the only way a ten-course table comes out hot together.",
         []
       ]
@@ -1090,8 +1090,8 @@ window.SIKE_SEED_ITEMS = [
     "ans": [
       [
         "钱包里同时有一张崭新连号百元钞和一张快撕成两半的旧钞，去楼下买早点时你下意识递出去的一定是那张烂的。",
-        false,
-        "@收银台常客",
+        true,
+        "AI",
         "Open your wallet to pay for breakfast and spot both a crisp, brand-new $20 bill and a limp, taped-together $20 bill—your hand automatically hands over the beat-up one.",
         []
       ],
@@ -1118,8 +1118,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "以前食堂打饭同样十块钱，有人偷工减料换便宜油也没人查，老实买好油的窗口反倒因为成本高先倒闭了。",
-        false,
-        "@干饭观察员",
+        true,
+        "AI",
         "Two cafeteria windows forced to charge a flat $3 per plate: one quietly switches to cheap bulk oil with zero oversight, and the honest kitchen buying clean oil goes bankrupt first on higher costs.",
         []
       ]
@@ -1156,8 +1156,8 @@ window.SIKE_SEED_ITEMS = [
     "ans": [
       [
         "考驾照科目一没看交规，光靠刷题库背“选最长的那项、看到‘迅速’就打叉”，结果上路看见真交警手势大脑直接蓝屏。",
-        false,
-        "@科一98分选手",
+        true,
+        "AI",
         "Passed the written driving test without reading the manual by memorizing 'always pick the longest option and cross out anything containing the word immediately'—then froze dead in traffic the first time a real traffic cop waved a hand signal.",
         []
       ],
@@ -1184,8 +1184,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "炒股软件拿过去十年K线反复调出八十个参数，回测年化收益率300%，真金白银实盘跑一个月亏掉一半。",
-        false,
-        "@量化踩坑人",
+        true,
+        "AI",
         "Tweaking eighty parameters on a stock-trading bot until its ten-year historical backtest prints 300% annualized returns—then losing half your real cash in its first four weeks live.",
         []
       ]
@@ -1228,8 +1228,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "微信群里发了个重要通知，怕对面没看见：我发“在吗”，对方回“在，你说”，我回“好，那我发文件了”。少第三步的话，对方永远不知道我有没有看到他回的“在”。",
-        false,
-        "@社畜沟通日常",
+        true,
+        "AI",
         "Before dropping a critical file in chat: I ping 'Around?', they reply 'Yep, go ahead,' and I answer 'Great, sending now.' Skip step three and they have no clue whether I ever saw their 'Yep.'",
         []
       ],
@@ -1249,8 +1249,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "跨国寄重要合同前先互发两封测试邮件确认双方都没进垃圾箱，收到确认回执才敢把正本发出去。",
-        false,
-        "@外贸打工人",
+        true,
+        "AI",
         "Before wiring an international contract, both offices swap two test emails to verify neither domain gets swallowed by spam filters—only after getting the read receipt does the signed original go out.",
         []
       ]
@@ -1293,15 +1293,15 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "找工作时HR说“我们只要有两年经验的”，我问“那没工作哪来的两年经验”，HR说“那你得先找份工作攒经验”。",
-        false,
-        "@应届生破防瞬间",
+        true,
+        "AI",
         "Entry-level job hunting: HR says 'We only hire candidates with two years of experience.' I ask, 'How do I get two years of experience without a job?' HR says, 'Go get a job first to build experience.'",
         []
       ],
       [
         "财务说“必须先拿老板签字才给报销”，老板说“必须先让财务核完单子我才签字”，我举着一叠发票在走廊里原地站成雕塑。",
-        false,
-        "@行政跑腿小王",
+        true,
+        "AI",
         "Accounting says 'We can't approve the reimbursement until the CEO signs off.' The CEO says 'I don't sign anything until Accounting signs off first.' I stand petrified in the hallway holding a stack of receipts.",
         []
       ],
@@ -1359,8 +1359,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "楼下突然传来一声巨响，你先想“是不是外卖箱掉了”，而不是“是不是陨石砸中我家小区”——因为你心里早就悄悄乘上了陨石极低的先验概率。",
-        false,
-        "@爱算账的理科生",
+        true,
+        "AI",
         "Hear a loud boom outside your window and your brain jumps to 'delivery scooter dropped a crate' rather than 'meteorite struck our courtyard'—because you instinctively multiplied by the microscopic base rate of meteorite strikes.",
         []
       ],
@@ -1380,8 +1380,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "班里平时考倒数第一的同学这次突然考了满分，老师第一反应查监控而不是夸他开窍，这就是活生生的贝叶斯更新。",
-        false,
-        "@教务处老张",
+        true,
+        "AI",
         "When the kid who slept through every quiz all semester suddenly turns in a 100% final exam, the proctor checks the security cameras before writing a nomination for Academic Most Improved—pure Bayesian updating in the wild.",
         []
       ]
@@ -1425,8 +1425,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "你猜中大奖的概率一开始就锁死在1/3了；只要你第一把猜错了（2/3的概率），主持人就等于被迫替你把唯一的正确答案用排除法指了出来。",
-        false,
-        "@概率论补考过关",
+        true,
+        "AI",
         "Your odds of nailing the car on pick one are frozen at 1/3. That means 2/3 of the time you picked a goat—and whenever you picked a goat, the host is forced to eliminate the other goat and hand you the car on a silver platter if you switch.",
         []
       ],
@@ -1446,8 +1446,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "别把主持人当路人，他是个拿着答案的裁判，他避开的那扇门其实是在用行动替你过滤噪音。",
-        false,
-        "@桌游老油条",
+        true,
+        "AI",
         "Stop treating the host like a random bystander—he's holding the answer key, and every door he refuses to touch leaks signal straight to you.",
         []
       ]
@@ -1491,8 +1491,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "我打游戏不管顺风局还是逆风局胜率都比哥们高，可赛季总胜率他比我高——因为他只跟大神开黑打顺风局，我天天单排撞逆风局。",
-        false,
-        "@单排受苦人",
+        true,
+        "AI",
         "My win rate beats my buddy's in easy lobbies AND beats his in sweaty lobbies, yet his season win rate tops mine—because he only queues stacked five-mans into easy lobbies while I solo-queue into nightmares all night.",
         []
       ],
@@ -1512,8 +1512,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "当年伯克利被起诉歧视女生，一查每个学院女生录取率反而比男生略高，只是女生大多扎堆报了录取率极低的文学院，男生多报了扩招的工学院。",
-        false,
-        "@统计学课代表",
+        true,
+        "AI",
         "When UC Berkeley got investigated for admitting a lower share of women overall, department-by-department audits showed women actually had slightly higher admission rates in most departments—they had simply applied overwhelmingly to fiercely competitive humanities programs while men applied to high-acceptance engineering programs.",
         []
       ]
@@ -1556,8 +1556,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "就像小区保安抓到一个翻墙偷外卖的，结果全小区保安拉响防空警报、把所有单元门焊死、见着穿黑衣服的业主就按倒，整个小区直接瘫痪。",
-        false,
-        "@急诊科小护士",
+        true,
+        "AI",
         "One kid hops the fence to swipe a takeout bag, and campus security hits the air-raid siren, welds every exit shut, and tackles every resident wearing a dark hoodie until the whole complex grinds to a halt.",
         []
       ],
@@ -1577,8 +1577,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "真正把人送进ICU的很多时候不是病毒本身有多猛，而是身体自己拉响了关不掉的最高级战备警报。",
-        false,
-        "@科普爱好者",
+        true,
+        "AI",
         "What lands many patients in the ICU isn't the virus directly chewing through organs—it's the body pulling a DEFCON-1 alarm whose off-switch broke.",
         []
       ]
@@ -1615,8 +1615,8 @@ window.SIKE_SEED_ITEMS = [
     "ans": [
       [
         "小时候摔破膝盖疼得嗷嗷哭，奶奶吹两口气说“吹吹就不疼了”，你居然真的觉得没那么痛了——奶奶的嘴里没有麻醉剂，是你大脑信了之后自己开了止痛阀。",
-        false,
-        "@被奶奶哄大的",
+        true,
+        "AI",
         "Scrape your knee as a kid bawling your eyes out, Grandma blows twice on it saying 'All better now,' and the sting actually fades—Grandma's breath doesn't contain lidocaine, your brain just believed her and opened its own pain-relief valve.",
         []
       ],
@@ -1643,8 +1643,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "刚坐到牙医诊所候诊椅上，刚才还疼得要命的智齿突然不怎么疼了，因为大脑觉得“救兵到了”。",
-        false,
-        "@牙科常客",
+        true,
+        "AI",
         "The second you sink into the dentist's waiting-room chair, the wisdom tooth that throbbed like a jackhammer all night magically calms down because your brain registers 'reinforcements have arrived.'",
         []
       ]
@@ -1688,8 +1688,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "早年简历会用Excel就能进大厂，后来要会Python，现在还要会AI工作流。大家学得比十年前累三倍，干的还是同一份工作。",
-        false,
-        "@原地狂奔打工人",
+        true,
+        "AI",
         "Ten years ago knowing Excel landed a great corporate job; five years ago it took Python; today you need full AI workflows. Everyone studies three times harder just to hold down the exact same desk.",
         []
       ],
@@ -1709,8 +1709,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "站在向下运行的扶梯上逆行，你以为自己在拼命往上冲，其实稍微喘口气就会被直接甩回一楼。",
-        false,
-        "@地铁通勤族",
+        true,
+        "AI",
         "Walking up a downward-moving escalator: pause for three seconds to catch your breath and you're riding backward to the ground floor.",
         []
       ]
@@ -1754,8 +1754,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "就像足球比赛里前锋明显越位甚至手球停球后踢进一记世界波，哪怕射门再漂亮，裁判哨一响进球也必须取消——否则以后人人都会先手球再踢。",
-        false,
-        "@熬夜看球老哥",
+        true,
+        "AI",
         "A striker blatantly controls the ball with his hand before curling an unstoppable 30-yard screamer into the top corner—no matter how gorgeous the finish, the ref's whistle wipes it off the scoreboard, or soccer turns into handball tomorrow.",
         []
       ],
@@ -1775,8 +1775,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "宁可这一把眼睁睁放跑一条坏鱼，也不能允许渔夫往整条河里倒毒药捞鱼。",
-        false,
-        "@法考二战生",
+        true,
+        "AI",
         "Better to grit your teeth and watch one guilty fish slip past the net today than legalize dumping cyanide into the river to catch fish.",
         []
       ]
@@ -1820,15 +1820,15 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "去超市结账出门，应该是保安有证据证明你夹带未付款商品才能拦你，而不是要求每个顾客进门先脱外套自证“我不是小偷”。",
-        false,
-        "@逛超市普通人",
+        true,
+        "AI",
         "Walking out of a grocery store, security needs concrete evidence you pocketed unpaid merchandise before stopping you—customers shouldn't have to strip their coats off at the door to prove they aren't shoplifters.",
         []
       ],
       [
         "电影里“证明你只吃了一碗粉”为什么让人窒息？因为一旦丢掉无罪推定，逼着好人剖腹自证清白，坏人动动嘴皮就能把好人逼死。",
-        false,
-        "@让子弹飞十级学者",
+        true,
+        "AI",
         "In 'Let the Bullets Fly,' a bully accuses an honest man of eating two bowls of noodles when he only paid for one—until the victim cuts open his own stomach to show one bowl inside. Abandon presumption of innocence, and a liar's bare accusation becomes a murder weapon.",
         []
       ],
@@ -1886,8 +1886,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "走在楼下被飞下来的烟灰缸砸伤，你不可能挨家挨户查指纹。法律直接让整栋可能扔东西的住户各自证明“事发时我不在家或我家窗户封死了”，证明不了的共同分担补偿。",
-        false,
-        "@物业法务",
+        true,
+        "AI",
         "Hit on the sidewalk by an ashtray flung from an apartment tower where no fingerprint turns up? Civil codes can require occupants of units capable of throwing it to prove they were out of town or had sealed windows—otherwise they share compensation.",
         []
       ],
@@ -1907,8 +1907,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "打扑克时平时谁抓老千谁拿证据，但要是发牌的荷官把牌桌遮起来洗牌，那就得荷官主动摊开双手自证没藏牌。",
-        false,
-        "@普法爱好者",
+        true,
+        "AI",
         "At a normal poker table, whoever yells 'cheater!' has to show proof. The moment the dealer throws a tablecloth over his hands while shuffling, the burden flips onto the dealer to open his palms and prove nothing's up his sleeve.",
         []
       ]
@@ -1952,8 +1952,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "小区楼下饭馆打三折促销，可整栋楼居民都在担心下个月公司裁员，大家宁可把钱塞床底下吃泡面，也不敢下楼点菜。",
-        false,
-        "@攒钱过冬人",
+        true,
+        "AI",
         "The bistro downstairs slashes dinner prices 70%, yet the whole apartment block hears layoff rumors swirling at work—so everyone stuffs their paycheck under the mattress and boils instant ramen anyway.",
         []
       ],
@@ -1973,8 +1973,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "双十一平台发了满100减50的券，我算了半天觉得“不买立省100%”，把券领了放过期，商家急得跳脚。",
-        false,
-        "@消费降级中",
+        true,
+        "AI",
         "An e-commerce app drops a '$50 off $100' coupon into my wallet; I stare at the cart for ten minutes, conclude 'not buying saves 100%,' and let it expire while merchants tear their hair out.",
         []
       ]
@@ -2018,15 +2018,15 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "开车去郊游，一脚油门飙到120码、一脚急刹停下来，平均表显速度看着挺快，其实比匀速60码费油得多，还容易半路抛锚。",
-        false,
-        "@老司机理财",
+        true,
+        "AI",
         "Road-tripping by flooring it to 90 mph and slamming hard on the brakes every mile posts a decent average speed on paper, burns twice the gas of cruising steady at 50 mph, and shakes the transmission apart.",
         []
       ],
       [
         "体重100斤先胖20%变成120斤，再咬牙瘦20%变成96斤；涨跌比例一样，基准数变大了，跌的那一下永远更狠。",
-        false,
-        "@减肥算术题",
+        true,
+        "AI",
         "Start at 100 lb, gain 20% over the holidays to hit 120 lb, then diet off 20%—you land at 96 lb, because the drop always bites out of a bigger base.",
         []
       ],
@@ -2077,8 +2077,8 @@ window.SIKE_SEED_ITEMS = [
     "ans": [
       [
         "去现场看心爱球队踢决赛，顺手花两百块买了对面球队赢——主队赢了你爽翻，主队输了你拿奖金吃顿火锅疗伤，横竖都不亏。",
-        false,
-        "@情绪对冲大师",
+        true,
+        "AI",
         "Buying finals tickets to cheer your beloved home team while quietly putting $30 on the rival to win: if your team lifts the trophy you're ecstatic, and if they choke your payout buys consolation hotpot on the walk home.",
         []
       ],
@@ -2105,8 +2105,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "明知道周六要相亲怕踩雷，提前约好闺蜜在隔壁咖啡馆坐着，聊得来就继续，聊不来假装公司急事撤退——这也是生活里的风险对冲。",
-        false,
-        "@相亲老手",
+        true,
+        "AI",
         "Going into a blind date on Saturday afternoon? Book your best friend at a café two doors down—if sparks fly you stay for dinner, and if it's a disaster an 'urgent work call' rescues you ten minutes in.",
         []
       ]
@@ -2164,8 +2164,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "明知抽烟盒上写着有害健康，我爸每次点烟前都要念叨一句“隔壁老王抽一辈子活到九十”，说完才心安理得吸一口。",
-        false,
-        "@戒烟失败观察员",
+        true,
+        "AI",
         "Every time my dad lights a cigarette, he cites a 90-year-old neighbor who smoked daily—just to quiet the warning label staring back at him.",
         []
       ]
@@ -2223,8 +2223,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "逛景区买纪念品，老板开口要 200，我咬牙砍到 80 沾沾自喜走了半条街，结果拐角义乌小商品店明码标价 15 块。",
-        false,
-        "@砍价自以为王者",
+        true,
+        "AI",
         "A tourist stall quoted $40, I heroically haggled down to $18, and five minutes later saw the exact keychain for $3.",
         []
       ]
@@ -2282,8 +2282,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "学车科目二练了两天觉得自己是秋名山车神，直到拿本第一天独立上立交桥，握方向盘的手全是汗才明白啥叫敬畏。",
-        false,
-        "@刚拿本的新手司机",
+        true,
+        "AI",
         "Two days into driving school I felt like an F1 racer; my first solo merge onto a highway humbled me in ten seconds.",
         []
       ]
@@ -2341,8 +2341,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "小学数学连续考砸几次后我就认定自己不是学理科的料，后来初一学简单方程其实一眼能懂，可我连笔都不敢往草稿纸上落。",
-        false,
-        "@文科生回忆录",
+        true,
+        "AI",
         "After flunking a few math quizzes in fifth grade, I decided I had no 'math brain' and froze even on easy algebra years later.",
         []
       ]
@@ -2400,8 +2400,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "周末改一个棘手的 bug，顺着日志抽丝剥茧两小时终于跑通绿灯那一刻，才发现桌上那杯咖啡早凉透了。",
-        false,
-        "@熬夜修Bug人",
+        true,
+        "AI",
         "Tracing a tricky bug step by step until the test suite finally flashes green, only to notice my hot coffee turned ice cold two hours ago.",
         []
       ]
@@ -2459,8 +2459,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "股票涨了 10% 我生怕回吐赶紧落袋为安，跌了 30% 却死扛装死不肯割肉，生怕一卖就把账面浮亏变成真亏。",
-        false,
-        "@散户老韭菜",
+        true,
+        "AI",
         "I sell a stock the moment it rises 10% to lock in gains, yet hold a 30% loser for years just to avoid making the loss real.",
         []
       ]
@@ -2518,8 +2518,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "坚信“处女座都强迫症”后，每次看到处女座朋友擦桌子就喊“果然”，看到他房间乱成猪窝时自动忽略。",
-        false,
-        "@星座半信半疑人",
+        true,
+        "AI",
         "Once you believe Virgos are neat freaks, every tidy desk confirms it while every messy bedroom gets quietly ignored.",
         []
       ]
@@ -2577,8 +2577,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "打排位队友空大我直接开麦喷他菜，轮到我空大就理直气壮喊“刚才网卡延迟飙红了，不怪我”。",
-        false,
-        "@峡谷双标王",
+        true,
+        "AI",
         "When my teammate whiffs an ultimate they're trash; when I whiff it, my ping obviously spiked.",
         []
       ]
@@ -2636,8 +2636,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "上次在公园摔破膝盖喊“有人带纸巾吗”没人停步，我改口对着长椅上拿包的阿姨喊“阿姨能借我张纸吗”，她立刻跑了过来。",
-        false,
-        "@实测有用的路人",
+        true,
+        "AI",
         "Calling out 'Does anyone have a tissue?' got blank stares; asking the woman on the bench directly got instant help.",
         []
       ]
@@ -2695,8 +2695,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "平时写周报拖死不想动，后来我试着只敲下标题和第一行字去倒杯水，回来脑子自动就开始替我补全后面三段。",
-        false,
-        "@两分钟启动法受益者",
+        true,
+        "AI",
         "When I dread writing a report, typing just the title and first sentence before grabbing water tricks my brain into finishing the rest.",
         []
       ]
@@ -2754,8 +2754,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "高中英语老师随口夸过我一句“你语感不错”，就为这一句，我硬是把原本及格线徘徊的英语学成了全班前三。",
-        false,
-        "@被一句夸奖改变的人",
+        true,
+        "AI",
         "One casual remark from my teacher—'You have a real ear for languages'—turned my weakest subject into my strongest.",
         []
       ]
@@ -2813,8 +2813,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "前司有个穿西装特别精神、普通话像播音员的经理，大家默认他业务最牛，直到项目崩盘才发现他连 Excel 透视表都不会拉。",
-        false,
-        "@吃过西装滤镜的亏",
+        true,
+        "AI",
         "Our sharpest-dressed manager sounded like a news anchor, so everyone assumed he was a genius—until the project blew up and he couldn't build a pivot table.",
         []
       ]
@@ -2872,8 +2872,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "健身教练从不说“你还得再减 20 斤”，而是说“你离穿回 S 码只差 10 公斤”，听起来居然真没那么绝望了。",
-        false,
-        "@被话术拿捏的减脂人",
+        true,
+        "AI",
         "My trainer never says 'you're 20 pounds overweight'; he says 'you're two belt notches from your goal,' and somehow I show up.",
         []
       ]
@@ -2931,8 +2931,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "刚换新手机壳觉得丑想退货，懒得寄快递凑合用了一星期，现在越看越顺眼还觉得挺有设计感。",
-        false,
-        "@懒人审美驯化",
+        true,
+        "AI",
         "I hated my new phone case on delivery, was too lazy to return it, and a week later genuinely thought it looked stylish.",
         []
       ]
@@ -2990,8 +2990,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "跟前任谈了三年其实大部分日子挺平淡，可分手那晚他在雨里说的话太扎心，导致我后来想起这三年全是苦的。",
-        false,
-        "@记忆被收尾绑架",
+        true,
+        "AI",
         "Three mostly ordinary years of a relationship got rewritten as pure misery because the breakup night was brutal.",
         []
       ]
@@ -3049,8 +3049,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "刚剪了个狗啃刘海戴了三天帽子不敢见人，摘下帽子那天我妈都没看出来，只问我是不是瘦了。",
-        false,
-        "@社恐自救中",
+        true,
+        "AI",
         "I hid a botched haircut under a cap for three days; when I finally took it off, my own mom didn't even notice.",
         []
       ]
@@ -3108,8 +3108,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "升职当组长半年带队超额完成了 KPI，年底述职前夜我还是失眠，觉得全是今年行业风口好把我吹上来的。",
-        false,
-        "@总怕露馅的打工人",
+        true,
+        "AI",
         "Six months after a promotion and beating every target, I still lie awake convinced the market tailwind did all the work.",
         []
       ]
@@ -3167,8 +3167,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "以前看星座运势说我本月“财帛微动，谨防小人，宜静心沉淀”，我觉得神准，后来发现换个星座点进去词儿几乎一模一样。",
-        false,
-        "@退坑星盘选手",
+        true,
+        "AI",
         "I swore my monthly horoscope was psychic until I clicked three other signs and noticed they were all recycled.",
         []
       ]
@@ -3226,8 +3226,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "月薪从五千涨到两万那年我以为再也不会焦虑了，结果不到半年，我的焦虑只是从买不起奶茶无缝升级成了换不起学区房。",
-        false,
-        "@原地狂奔的打工人",
+        true,
+        "AI",
         "Tripling my salary didn't cure my stress—within six months I just traded worrying about groceries for worrying about a bigger mortgage.",
         []
       ]
@@ -3285,8 +3285,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "以前健身三天没看到腹肌就放弃吃宵夜，后来逼自己只盯着三个月后的体检报告，熬过头两周居然真把习惯养成了。",
-        false,
-        "@终于坚持下来的胖子",
+        true,
+        "AI",
         "I used to quit dieting after three days with no visible abs; shifting my focus to a 90-day checkup finally broke the cycle.",
         []
       ]
@@ -3344,8 +3344,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "之前团队做大改版，其实我和两个研发都觉得交互太绕，但评审会上没人先举手，散会后私聊才发现大家全在吐槽同一个问题。",
-        false,
-        "@不敢先开口的PM",
+        true,
+        "AI",
         "Three of us spotted the exact same UX flaw in the redesign, stayed quiet in the review, and only admitted it over coffee afterward.",
         []
       ]
@@ -3403,8 +3403,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "每次坐高铁前刷到手机电池爆炸的新闻，我都会盯着兜里充电宝看一路，平时抽烟喝酒熬夜倒是心大得很。",
-        false,
-        "@风险评估倒挂人",
+        true,
+        "AI",
         "One viral video of a battery fire makes me stare nervously at my power bank, while I calmly ignore the actual health risks of skipping sleep.",
         []
       ]
@@ -3462,8 +3462,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "自己写的方案哪怕千疮百孔，被同事改两行我都心疼得像割肉，后来才发现我舍不得的不是方案好，是那三个通宵。",
-        false,
-        "@舍不得删稿的写手",
+        true,
+        "AI",
         "Even when my draft is bloated, cutting two paragraphs feels like surgery—not because they're brilliant, but because I wrote them.",
         []
       ]
@@ -3521,8 +3521,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "给娃讲道理说“不许吃糖”他哭着非要吃；换成“今天你可以自己选，是饭前吃一颗还是饭后吃一颗”，他痛快选了饭后。",
-        false,
-        "@带娃谈判专家",
+        true,
+        "AI",
         "Telling my toddler 'No candy!' triggers a meltdown; asking 'Do you want one piece after lunch or after dinner?' gets instant peace.",
         []
       ]
@@ -3580,8 +3580,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "以前带项目业绩涨了我觉得自己管理有方，直到调去冷门业务线同样干法却惨败，才承认当年八成是靠老平台流量。",
-        false,
-        "@被现实敲醒的经理",
+        true,
+        "AI",
         "I credited my leadership for hitting quota—until I moved to a tougher division, ran the same playbook, and realized the old brand carried me.",
         []
       ]
@@ -3639,8 +3639,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "把爱吃的烘焙做成私房甜品店后，我现在连自己过生日都不想碰烤箱，热爱一旦标上单价就变味了。",
-        false,
-        "@把爱好干成主业的人",
+        true,
+        "AI",
         "Turning my weekend baking hobby into a side business ruined it—now I buy store cake on my own birthday.",
         []
       ]
@@ -3698,8 +3698,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "以前我一直以为全中国冬天睡觉都穿秋裤，直到上大学去北方宿舍，全屋三个室友看我的眼神像看外星人。",
-        false,
-        "@南北生活习惯冲击",
+        true,
+        "AI",
         "I grew up assuming everyone wore pajamas under heavy blankets until college roommates stared at me like an alien.",
         []
       ]
@@ -3757,8 +3757,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "我家把市中心空着的商铺拿来给自己堆杂物，我妈说“反正是自家房子不要房租”，其实每月少收的两万租金就是这堆旧纸箱的房租。",
-        false,
-        "@帮家里算账的儿子",
+        true,
+        "AI",
         "Using our downtown storefront as free storage for old boxes isn't free—those boxes are paying $3,000 a month in lost rent.",
         []
       ]
@@ -3816,8 +3816,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "奶茶店搞第二杯半价不是老板良心发现，是因为喝完第一杯后你对第二杯的渴望已经腰斩，不打折你根本不会买。",
-        false,
-        "@奶茶经济学者",
+        true,
+        "AI",
         "Buy-one-get-one-half-off boba isn't generosity—the shop knows your craving for cup two is already half dead.",
         []
       ]
@@ -3875,8 +3875,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "小区刚装了免费公共充电桩，几辆僵尸电车充完电死占车位三天不挪，物业后来改成超时每分钟收一块钱，车位瞬间全流通了。",
-        false,
-        "@小区业主代表",
+        true,
+        "AI",
         "Free apartment EV chargers stayed clogged by idle cars for days—until a $0.50/minute overtime fee cleared every bay overnight.",
         []
       ]
@@ -3934,8 +3934,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "给老家亲戚借钱从来不催还，结果他拿去盲目加盟奶茶店亏光又来借；后来立字据约定亏了按市价抵押他车，他做调研比谁都仔细。",
-        false,
-        "@吃过兜底亏的人",
+        true,
+        "AI",
         "As long as I quietly bailed out my cousin's bad bets, he kept gambling; once his own car was collateral, he suddenly read every contract.",
         []
       ]
@@ -3993,8 +3993,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "在地铁车厢里外放短视频看爽的是他一个人，被迫听完三十分钟洗脑配乐的全车乘客都在替他承受负外部性。",
-        false,
-        "@求戴耳机星人",
+        true,
+        "AI",
         "Blasting TikTok audio on a quiet train gives one rider entertainment while taxing the sanity of fifty strangers.",
         []
       ]
@@ -4052,8 +4052,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "咖啡店同一款拿铁，在柜台原价 32 块，点开小程序领券只要 9 块 9——其实店里靠你愿不愿意点三下手机，就把两波客群自然分开了。",
-        false,
-        "@绝不原价买咖啡人",
+        true,
+        "AI",
         "The exact same latte costs $6 at the counter or $3 via an app promo code—three taps sort the buyers automatically.",
         []
       ]
@@ -4111,8 +4111,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "两条街上的外卖店本来按原价都能活，一家搞满减另一家不敢不跟，最后两家天天忙到冒烟，钱全被平台赚走了。",
-        false,
-        "@餐饮内卷亲历者",
+        true,
+        "AI",
         "Two neighboring restaurants could both thrive at normal prices, yet matching each other's steep discounts left both working twice as hard for zero profit.",
         []
       ]
@@ -4170,8 +4170,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "以前我和室友抢阳台晾衣杆，后来发现我习惯晚上洗衣服他习惯早上洗，错峰安排好后谁都没退让，俩人都舒坦了。",
-        false,
-        "@错峰生活大师",
+        true,
+        "AI",
         "My roommate and I stopped fighting over the washing machine once we realized I wash at night and he washes in the morning—a zero-cost win-win.",
         []
       ]
@@ -4229,8 +4229,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "楼下烧烤摊油烟熏我家，与其天天报警吵架，物业协调他出钱给我家换套新风密封窗，比他关店或我搬家都省钱多了。",
-        false,
-        "@务实解决派",
+        true,
+        "AI",
         "Instead of endless fights over smoke from the cafe below, splitting the cost of sealed windows solved it far cheaper than anyone moving out.",
         []
       ]
@@ -4288,8 +4288,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "暴雨夜打车软件加价 1.8 倍我骂骂咧咧还是点了确认，天晴时多收两块钱我都立刻切去坐地铁。",
-        false,
-        "@天气决定弹性",
+        true,
+        "AI",
         "In a downpour I grumble and pay 2× surge pricing; on a sunny day, $2 extra sends me straight to the subway.",
         []
       ]
@@ -4347,8 +4347,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "我买电脑明明更喜欢小众系统，但公司文档、专业软件和游戏全只适配主流系统，最后还是老老实实换回来了。",
-        false,
-        "@被生态绑架的用户",
+        true,
+        "AI",
         "I loved an indie operating system's design, yet switched back because every work tool and game is built for the dominant ecosystem.",
         []
       ]
@@ -4406,8 +4406,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "我们楼道灯坏了半个月没人换，每户都等着对门先买灯泡，最后我实在受不了黑灯瞎火花十五块买了个装上，全层跟着亮了。",
-        false,
-        "@楼道冤大头是我",
+        true,
+        "AI",
         "Our hallway bulb stayed dead for two weeks as every apartment waited for a neighbor to buy one—until I finally caved and bought a $3 bulb for everyone.",
         []
       ]
@@ -4465,8 +4465,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "景区门口那条本来免费走的河边小道，被人圈上铁丝网搭个铁皮棚子就开始收 30 块卫生费，一分风景没多造，纯收过路钱。",
-        false,
-        "@旅游最恨拦路收费",
+        true,
+        "AI",
         "Someone threw a chain-link fence across a free riverside trail and charged $10 entry—zero value added, pure tollbooth.",
         []
       ]
@@ -4524,8 +4524,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "我表哥早年开数码冲印店赚得盆满钵满，后来手机拍照普及店倒闭了，他咬牙转型做短视频剪辑，现在收入翻了番。",
-        false,
-        "@亲历行业洗牌",
+        true,
+        "AI",
         "My cousin's photo-printing shop collapsed when smartphones took over; he pivoted to video editing and now earns twice as much.",
         []
       ]
@@ -4583,8 +4583,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "理发店办卡的托尼老师使劲给我推销 888 的护理套餐，后来才醒悟他拿 30% 提成，根本不是在替我发质着想。",
-        false,
-        "@被推销清醒的人",
+        true,
+        "AI",
         "My stylist swore I desperately needed a $150 hair treatment—until I realized he got a 30% commission on add-ons.",
         []
       ]
@@ -4642,8 +4642,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "1997 年亚洲金融危机很多国家就是既想死守美元汇率、又彻底放开热钱进出、还想自己降息救经济，结果被索罗斯们冲垮了外汇储备。",
-        false,
-        "@金融史笔记",
+        true,
+        "AI",
         "In the 1997 Asian crisis, countries tried defending fixed pegs with open capital borders and loose domestic credit—until speculators drained their reserves.",
         []
       ]
@@ -4701,8 +4701,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "去年我们公司全员听说要降本增效，大家中午全带饭不下楼了，结果楼下三家最喜欢的快餐店倒了两家，剩下的涨价更贵了。",
-        false,
-        "@写字楼消费观察",
+        true,
+        "AI",
         "When everyone in our office started bringing lunch to save money, two of our favorite downstairs diners went bust.",
         []
       ]
@@ -4760,8 +4760,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "双十一拍卖二手相机，跟十来个人你来我往杀红了眼，最后我比别人多加两百抢到手，冷静下来一搜闲鱼发现比全新还贵。",
-        false,
-        "@拍卖上头选手",
+        true,
+        "AI",
         "I got into a bidding war over a used lens, triumphantly won by $30, then checked retail prices and realized I paid more than brand new.",
         []
       ]
@@ -4819,8 +4819,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "某些平台对小商品抽成抽太狠，卖家干脆下架不卖了，我本来想买的东西搜不到，平台也没拿到佣金，三家全亏。",
-        false,
-        "@网购老买家",
+        true,
+        "AI",
         "When a marketplace hiked seller fees too high, indie shops pulled their listings—buyers lost out and the platform got zero commission.",
         []
       ]
@@ -4878,8 +4878,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "楼下独立小超市进十箱矿泉水批发价两块一瓶，连锁大商超一次进十万箱拿货价只要八毛，小店根本打不过价格战。",
-        false,
-        "@便利店店主叹气",
+        true,
+        "AI",
         "My corner store buys ten cases of water at $0.40 a bottle; the supermarket chain orders a million cases at $0.12—I can't compete on price.",
         []
       ]
@@ -4937,8 +4937,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "我高中第一部手机用了某个品牌，里面存了十年的照片、笔记和云备份，现在哪怕别家性价比更高，一想到迁移数据我就放弃换机了。",
-        false,
-        "@被云空间锁死的人",
+        true,
+        "AI",
         "Ten years of photos and notes live in one phone ecosystem—even when rivals look better, migration headaches keep me locked in.",
         []
       ]
@@ -4996,8 +4996,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "之前公司搞安全演练按“发现隐患条数”发奖，有人干脆自己把灭火器挪歪拍张照上报再挪回去，报表隐患创历史新高。",
-        false,
-        "@规则漏洞目击者",
+        true,
+        "AI",
         "When our warehouse paid bonuses per reported safety hazard, people nudged cones out of place just to photograph and 'fix' them.",
         []
       ]
@@ -5055,8 +5055,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "前几年把一套老破小卖了比十年前买入价多赚八十万觉得发财了，结果一打听同小区新盘价格，卖完钱居然换不回原来面积的房子。",
-        false,
-        "@被数字骗过的房东",
+        true,
+        "AI",
         "I felt rich selling my old condo for $100k more than I paid ten years ago—until I saw that same cash couldn't buy the identical unit down the street.",
         []
       ]
@@ -5114,8 +5114,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "我家空调修了三十年越买越便宜，请师傅上门清洗一次的工费却从五十涨到了三百，因为肯爬外墙干活的年轻人都在抢高薪岗位。",
-        false,
-        "@家电维修付费感叹",
+        true,
+        "AI",
         "Air conditioners keep getting cheaper to buy, yet hiring a technician to climb out and service one tripled in price.",
         []
       ]
@@ -5173,8 +5173,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "我们家楼下新开了家兰州拉面生意火爆，不到三个月隔壁紧贴着又开了两家拉面馆，整条街别的地方一家没有。",
-        false,
-        "@十字路口观察员",
+        true,
+        "AI",
         "The moment one noodle shop got busy on our block, two rival noodle shops opened right next door instead of three blocks away.",
         []
       ]
@@ -5232,8 +5232,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "银行大厦非要把大堂修得像宫殿一样用一整块大理石，其实是在无声告诉你“我们家底厚得跑不了路，把钱存这儿放心”。",
-        false,
-        "@逛银行看门道",
+        true,
+        "AI",
         "Banks build marble palaces not for aesthetics, but to signal 'we've sunk fortunes into staying right here—your deposit is safe.'",
         []
       ]
@@ -5291,8 +5291,8 @@ window.SIKE_SEED_ITEMS = [
       ],
       [
         "每次看新闻里美联储在“加息压通胀”和“怕把经济加衰退”之间走钢丝，本质就是在菲利普斯曲线这个跷跷板上找平衡。",
-        false,
-        "@宏观新闻听众",
+        true,
+        "AI",
         "Watching the Fed walk a tightrope between cooling inflation and triggering layoffs is the Phillips Curve playing out live.",
         []
       ]

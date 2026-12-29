@@ -86,6 +86,7 @@
       stroke-width: 3.2px;
       stroke-linejoin: round;
       pointer-events: none;
+      transition: opacity .22s ease;
     }
     .sm-dim { opacity: 0.14 !important; }
     .sm-edge-hi-cat { stroke: rgba(226, 232, 240, 0.88) !important; stroke-width: 2 !important; opacity: 1 !important; }
@@ -427,13 +428,13 @@
         if (!existing.originEn && s.originEn) existing.originEn = { ...s.originEn };
         if (!Array.isArray(existing.related) || !existing.related.length) existing.related = [...(s.related || [])];
         if (!Array.isArray(existing.answers)) existing.answers = [];
-        // 补齐英文译文到已有种子比方
+        // 补齐英文译文并将所有预置种子比方统一归为 AI 守擂阵营
         (s.ans || []).forEach((sa, sIdx) => {
           const match = existing.answers.find((a) => a.text === sa[0] || a.id === `${existing.id}-${sIdx + 1}`);
           if (match) {
             if (!match.textEn && sa[3]) match.textEn = sa[3];
-            if (!match.authorId) match.authorId = match.isAI ? "ai" : `seed_${match.author || "anon"}`;
-          } else if (sa[1] === true) {
+            if (!match.mine) { match.isAI = true; match.author = "AI"; match.authorId = "ai"; }
+          } else {
             existing.answers.push({
               id: `${existing.id}-s${sIdx + 1}`,
               text: sa[0],
@@ -464,7 +465,8 @@
         if (!Array.isArray(a.likes)) a.likes = [];
         if (typeof a.textEn !== "string") a.textEn = "";
         if (!a.origLang) a.origLang = a.text ? "zh" : "en";
-        if (!a.authorId) a.authorId = a.isAI ? "ai" : (a.mine ? user.actorId : `seed_${a.author || "anon"}`);
+        if (String(a.authorId || "").startsWith("seed_")) { a.isAI = true; a.author = "AI"; a.authorId = "ai"; }
+        if (!a.authorId) a.authorId = a.isAI ? "ai" : (a.mine ? user.actorId : "ai");
       }
     }
     if (!Array.isArray(db.aiChangelog)) db.aiChangelog = [];
@@ -1376,7 +1378,16 @@
     return `<div class="space-y-2.5">${list.map(itemRow).join("")}</div>`;
   }
 
-  // ------------------------- 首页星图引擎（适配 85 颗星 & 30 概念旗舰星团） -------------------------
+  function pickRandomConcept(excludeId = "") {
+    const all = DB.items.filter((it) => !isPending(it) && it.id !== excludeId);
+    if (!all.length) return DB.items[0] || null;
+    const unvisited = all.filter((it) => !USER.visited[it.id]);
+    const unlit = all.filter((it) => !isConceptLit(it));
+    const pool = unvisited.length ? unvisited : (unlit.length ? unlit : all);
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
+  // ------------------------- 首页星图引擎（Obsidian 风格：中心聚焦大恒星 + 边缘小行星 + 缩放语义显字） -------------------------
   const sm = { tx: 0, ty: 0, k: 1, focusId: null, layout: null };
 
   function computeStarLayout() {
@@ -1388,80 +1399,127 @@
       else (byCat[it.cat] ||= []).push(it);
     }
 
-    // 两大 30 星旗舰星团占据左右黄金星域，其余学科环绕外圈
-    const cats = DB.cats;
-    const bigCats = cats.filter((c) => (byCat[c.id]?.length || 0) >= 12);
-    const smallCats = cats.filter((c) => (byCat[c.id]?.length || 0) < 12);
-    const catAnchor = {};
-
-    if (bigCats.length === 2) {
-      catAnchor[bigCats[0].id] = { x: 405, y: 430 };
-      catAnchor[bigCats[1].id] = { x: 955, y: 430 };
-    } else {
-      bigCats.forEach((c, idx) => {
-        const a = (idx / Math.max(1, bigCats.length)) * Math.PI * 2;
-        catAnchor[c.id] = { x: cx0 + Math.cos(a) * 260, y: cy0 + Math.sin(a) * 165 };
-      });
+    // 1. 先构建跨学科关联图，精确计算每颗星的真实连接度（用于决定中心聚焦与节点大小梯度）
+    const idSet = new Set(DB.items.filter((x) => !isPending(x)).map((x) => x.id));
+    const relDeg = new Map();
+    const crossDeg = new Map();
+    const relPairs = [];
+    const relSeen = new Set();
+    for (const it of DB.items) {
+      if (isPending(it)) continue;
+      for (const ref of (it.related || [])) {
+        const target = DB.items.find((x) => !isPending(x) && (x.id === ref || x.name === ref));
+        if (!target || target.id === it.id || !idSet.has(target.id)) continue;
+        const key = it.id < target.id ? `${it.id}|${target.id}` : `${target.id}|${it.id}`;
+        if (relSeen.has(key)) continue;
+        relSeen.add(key);
+        relPairs.push({ u: it.id, v: target.id, sameCat: it.cat === target.cat, catId: it.cat });
+        relDeg.set(it.id, (relDeg.get(it.id) || 0) + 1);
+        relDeg.set(target.id, (relDeg.get(target.id) || 0) + 1);
+        if (it.cat !== target.cat) {
+          crossDeg.set(it.id, (crossDeg.get(it.id) || 0) + 1);
+          crossDeg.set(target.id, (crossDeg.get(target.id) || 0) + 1);
+        }
+      }
     }
 
-    const outerSlots = [
-      { x: 680, y: 120 }, { x: 680, y: 745 },
-      { x: 175, y: 135 }, { x: 1185, y: 135 },
-      { x: 175, y: 730 }, { x: 1185, y: 730 },
-      { x: 680, y: 430 }, { x: 95, y: 430 }, { x: 1265, y: 430 }
-    ];
-    smallCats.forEach((c, idx) => {
-      if (idx < outerSlots.length) catAnchor[c.id] = outerSlots[idx];
-      else {
-        const a = (idx / smallCats.length) * Math.PI * 2;
-        catAnchor[c.id] = { x: cx0 + Math.cos(a) * 560, y: cy0 + Math.sin(a) * 340 };
+    // 计算 hubScore（连接度 + 跨学科桥梁权重 + 点赞热度），划分 hub / mid / sat 三个清晰视觉层级
+    const scored = DB.items.filter((x) => !isPending(x)).map((it) => {
+      const p = itemPeak(it);
+      const deg = relDeg.get(it.id) || 0;
+      const xDeg = crossDeg.get(it.id) || 0;
+      const score = deg * 1.4 + xDeg * 2.1 + Math.sqrt(p.ai + p.hu) * 1.5 + ((hash(it.id) % 100) / 1000);
+      return { id: it.id, score };
+    }).sort((a, b) => b.score - a.score);
+
+    const tierMap = new Map();
+    const radiusMap = new Map();
+    const rankMap = new Map();
+    scored.forEach((s, idx) => {
+      rankMap.set(s.id, idx);
+      if (idx < 16) {
+        tierMap.set(s.id, "hub");
+        radiusMap.set(s.id, Math.max(9.2, 13.6 - idx * 0.28));
+      } else if (idx < 40) {
+        tierMap.set(s.id, "mid");
+        radiusMap.set(s.id, Math.max(5.8, 8.0 - (idx - 16) * 0.09));
+      } else {
+        tierMap.set(s.id, "sat");
+        radiusMap.set(s.id, 3.8 + (hash(s.id) % 14) * 0.1);
       }
     });
 
+    // 为各学科分配扇区角度：两大 30 星旗舰学科（心理学、经济学）占左右宽扇区，其余学科优雅分布上下扇区
+    const cats = DB.cats;
+    const sectorCenter = {};
+    const sectorSpread = {};
+    const bigCats = cats.filter((c) => (byCat[c.id]?.length || 0) >= 12);
+    const smallCats = cats.filter((c) => (byCat[c.id]?.length || 0) < 12);
+    if (bigCats.length === 2) {
+      sectorCenter[bigCats[0].id] = Math.PI;       // 左侧广域扇区
+      sectorSpread[bigCats[0].id] = Math.PI * 0.68;
+      sectorCenter[bigCats[1].id] = 0;             // 右侧广域扇区
+      sectorSpread[bigCats[1].id] = Math.PI * 0.68;
+      const smallAngles = [-Math.PI * 0.64, -Math.PI * 0.5, -Math.PI * 0.36, Math.PI * 0.36, Math.PI * 0.5, Math.PI * 0.64, -Math.PI * 0.22, Math.PI * 0.22];
+      smallCats.forEach((c, i) => {
+        sectorCenter[c.id] = smallAngles[i % smallAngles.length];
+        sectorSpread[c.id] = 0.26;
+      });
+    } else {
+      cats.forEach((c, i) => {
+        sectorCenter[c.id] = (i / Math.max(1, cats.length)) * Math.PI * 2;
+        sectorSpread[c.id] = (Math.PI * 2) / Math.max(1, cats.length) * 0.72;
+      });
+    }
+
     const driftAnchors = [
-      { x: 430, y: 95 }, { x: 930, y: 95 }, { x: 430, y: 785 }, { x: 930, y: 785 },
-      { x: 115, y: 270 }, { x: 1245, y: 270 }, { x: 115, y: 590 }, { x: 1245, y: 590 }
+      { x: 140, y: 110 }, { x: 1220, y: 110 }, { x: 140, y: 750 }, { x: 1220, y: 750 },
+      { x: 680, y: 70 }, { x: 680, y: 790 }
     ];
 
+    // 2. 中心聚焦初始落点：大恒星聚在中心星核，中等星在中环，小行星在星系外围
     const nodes = DB.items.map((it) => {
       if (isPending(it)) {
         const pIdx = floatingList.indexOf(it);
         const slot = driftAnchors[pIdx % driftAnchors.length];
-        const ring = Math.floor(pIdx / driftAnchors.length);
         const jA = (pIdx * 2.399) % (Math.PI * 2);
-        const ax = slot.x + Math.cos(jA) * (ring * 36);
-        const ay = slot.y + Math.sin(jA) * (ring * 30);
-        return { id: it.id, it, pending: true, ax, ay, x: ax, y: ay };
+        const ring = Math.floor(pIdx / driftAnchors.length);
+        const ax = slot.x + Math.cos(jA) * ring * 38;
+        const ay = slot.y + Math.sin(jA) * ring * 30;
+        return { id: it.id, it, pending: true, tier: "hub", r: 7.2, ax, ay, x: ax, y: ay };
       }
-      const list = byCat[it.cat] || [it];
-      const idx = list.indexOf(it);
-      const anc = catAnchor[it.cat] || { x: cx0, y: cy0 };
-      if (list.length >= 10) {
-        // 黄金角螺旋星团分布
-        const ang = idx * 2.39996 + (hash(it.cat) % 7) * 0.3;
-        const rad = 24 + Math.sqrt(idx) * 36;
-        return { id: it.id, it, pending: false, ax: anc.x, ay: anc.y, x: anc.x + Math.cos(ang) * rad, y: anc.y + Math.sin(ang) * rad };
-      }
-      const ang = (idx / Math.max(1, list.length)) * Math.PI * 2 + (hash(it.cat) % 10) * 0.2;
-      const rad = list.length <= 1 ? 0 : 42;
-      return { id: it.id, it, pending: false, ax: anc.x, ay: anc.y, x: anc.x + Math.cos(ang) * rad, y: anc.y + Math.sin(ang) * rad };
+      const tier = tierMap.get(it.id) || "sat";
+      const r = radiusMap.get(it.id) || 4.4;
+      const rank = rankMap.get(it.id) || 50;
+      const baseAng = sectorCenter[it.cat] ?? 0;
+      const spread = sectorSpread[it.cat] ?? 0.4;
+      const frac = ((hash(it.id) % 1000) / 1000) - 0.5;
+      const ang = baseAng + frac * spread;
+
+      // 椭圆向心半径（适配 1360x860 宽屏画布）：hub 靠中间，mid 在中圈，sat 在外围
+      let radNorm;
+      if (tier === "hub") radNorm = 0.14 + (rank / 16) * 0.24;
+      else if (tier === "mid") radNorm = 0.39 + ((rank - 16) / 24) * 0.26;
+      else radNorm = 0.66 + (Math.min(45, rank - 40) / 45) * 0.28;
+
+      const ax = cx0 + Math.cos(ang) * radNorm * 595;
+      const ay = cy0 + Math.sin(ang) * radNorm * 370;
+      return { id: it.id, it, pending: false, tier, r, ax, ay, x: ax, y: ay };
     });
     const nodeMap = new Map(nodes.map((n) => [n.id, n]));
 
-    // 轻度物理松弛去重叠
-    for (let step = 0; step < 70; step++) {
+    // 3. Obsidian 风格力导向松弛：连线微拉 + 大星更大排斥间距 + 温柔向心锚定
+    for (let step = 0; step < 85; step++) {
       for (let i = 0; i < nodes.length; i++) {
         const a = nodes[i];
-        const isBig = !a.pending && (byCat[a.it.cat]?.length || 0) >= 10;
-        const pullK = a.pending ? 0.025 : (isBig ? 0.012 : 0.04);
+        const pullK = a.pending ? 0.03 : (a.tier === "hub" ? 0.032 : 0.018);
         a.x += (a.ax - a.x) * pullK;
         a.y += (a.ay - a.y) * pullK;
         for (let j = i + 1; j < nodes.length; j++) {
           const b = nodes[j];
           const dx = b.x - a.x, dy = b.y - a.y;
           const d = Math.hypot(dx, dy) || 0.01;
-          const sameCat = !a.pending && !b.pending && a.it.cat === b.it.cat;
-          const minDist = sameCat ? (isBig ? 54 : 62) : 74;
+          const minDist = (a.tier === "hub" || b.tier === "hub") ? 88 : (a.tier === "mid" || b.tier === "mid" ? 62 : 44);
           if (d < minDist) {
             const push = (minDist - d) * 0.16 / d;
             a.x -= dx * push; a.y -= dy * push;
@@ -1469,13 +1527,24 @@
           }
         }
       }
+      for (const e of relPairs) {
+        const a = nodeMap.get(e.u), b = nodeMap.get(e.v);
+        if (!a || !b) continue;
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const d = Math.hypot(dx, dy) || 1;
+        if (d > 210) {
+          const pull = (d - 210) * 0.004 / d;
+          a.x += dx * pull; a.y += dy * pull;
+          b.x -= dx * pull; b.y -= dy * pull;
+        }
+      }
       for (const n of nodes) {
-        n.x = Math.max(54, Math.min(W - 54, n.x));
-        n.y = Math.max(48, Math.min(H - 54, n.y));
+        n.x = Math.max(60, Math.min(W - 60, n.x));
+        n.y = Math.max(50, Math.min(H - 54, n.y));
       }
     }
 
-    // 星座连线：大星团用空间最近 2 邻接骨架（绝不乱穿线），小星团连成几何星座
+    // 4. 构建星座边：保留全部跨学科/同学科关联边 + 学科内最近邻轻量骨架（绝无乱麻）
     const edgeSet = new Set();
     const edges = [];
     const adj = new Map(nodes.map((n) => [n.id, new Set()]));
@@ -1490,36 +1559,31 @@
       adj.get(vId).add(uId);
     };
 
+    for (const rp of relPairs) addEdge(rp.u, rp.v, rp.sameCat ? "cat" : "rel", rp.sameCat ? rp.catId : "");
     for (const [cid, list] of Object.entries(byCat)) {
-      if (list.length <= 4) {
-        for (let i = 0; i < list.length; i++)
-          for (let j = i + 1; j < list.length; j++) addEdge(list[i].id, list[j].id, "cat", cid);
-      } else {
-        for (const it of list) {
-          const u = nodeMap.get(it.id);
-          const nearest = list
-            .filter((o) => o.id !== it.id)
-            .map((o) => { const v = nodeMap.get(o.id); return { id: o.id, d: Math.hypot(v.x - u.x, v.y - u.y) }; })
-            .sort((x, y) => x.d - y.d)
-            .slice(0, 2);
-          for (const nb of nearest) addEdge(it.id, nb.id, "cat", cid);
-        }
-      }
-    }
-    for (const it of DB.items) {
-      if (isPending(it)) continue;
-      for (const ref of (it.related || [])) {
-        const target = DB.items.find((x) => !isPending(x) && (x.id === ref || x.name === ref));
-        if (target && target.cat !== it.cat) addEdge(it.id, target.id, "rel", "");
+      for (const it of list) {
+        const u = nodeMap.get(it.id);
+        const need = list.length <= 4 ? 2 : 1;
+        const nearest = list
+          .filter((o) => o.id !== it.id)
+          .map((o) => { const v = nodeMap.get(o.id); return { id: o.id, d: Math.hypot(v.x - u.x, v.y - u.y) }; })
+          .sort((x, y) => x.d - y.d)
+          .slice(0, need);
+        for (const nb of nearest) addEdge(it.id, nb.id, "cat", cid);
       }
     }
 
+    // 学科标签落在对应扇区外缘醒目位置，避免压住中心大恒星
     const catLabels = cats.map((c) => {
       const list = nodes.filter((n) => n.it.cat === c.id && !n.pending);
-      const anc = catAnchor[c.id] || { x: cx0, y: cy0 };
-      const mx = list.length ? list.reduce((s, n) => s + n.x, 0) / list.length : anc.x;
-      const topY = list.length ? Math.min(...list.map((n) => n.y)) : anc.y;
-      return { c, x: mx, y: Math.max(22, topY - 18) };
+      if (!list.length) return { c, x: cx0, y: cy0 };
+      const mx = list.reduce((s, n) => s + n.x, 0) / list.length;
+      const my = list.reduce((s, n) => s + n.y, 0) / list.length;
+      const vx = mx - cx0, vy = my - cy0;
+      const vl = Math.hypot(vx, vy) || 1;
+      const lx = Math.max(80, Math.min(W - 80, mx + (vx / vl) * 58));
+      const ly = Math.max(26, Math.min(H - 22, my + (vy / vl) * 44));
+      return { c, x: lx, y: ly };
     });
 
     return { nodes, nodeMap, edges, adj, catLabels };
@@ -1528,6 +1592,41 @@
   function applyStarTransform() {
     const g = $("#sm-world");
     if (g) g.setAttribute("transform", `translate(${sm.tx.toFixed(1)},${sm.ty.toFixed(1)}) scale(${sm.k.toFixed(3)})`);
+    updateStarLabelVisibility();
+  }
+
+  function updateStarLabelVisibility() {
+    const svg = $("#sm-svg");
+    if (!svg || !sm.layout) return;
+    const { adj } = sm.layout;
+    const q = ui.homeQuery.trim().toLowerCase();
+    const matchSet = q ? new Set(searchItems(q).map((it) => it.id)) : null;
+    const fid = sm.focusId;
+    const fp = ui.smFootprint;
+
+    svg.querySelectorAll(".sm-node").forEach((el) => {
+      const txt = el.querySelector(".sm-text");
+      if (!txt) return;
+      const id = el.dataset.nid;
+      const tier = el.dataset.tier || "sat";
+      const lit = el.dataset.lit === "1";
+      let op;
+      if (fid) {
+        op = (id === fid || adj.get(fid)?.has(id)) ? 1 : 0.1;
+      } else if (matchSet) {
+        op = matchSet.has(id) ? 1 : 0.08;
+      } else if (fp) {
+        op = (USER.visited[id] || lit) ? 1 : 0.06;
+      } else if (tier === "hub" || lit) {
+        op = 1;
+      } else if (tier === "mid") {
+        op = sm.k >= 1.15 ? 0.94 : 0.52;
+      } else {
+        // 边缘小星：全景隐藏防杂乱，放大到 1.35× 以上平滑浮现
+        op = sm.k >= 1.35 ? 0.9 : 0;
+      }
+      txt.style.opacity = String(op);
+    });
   }
 
   function applyStarHighlight() {
@@ -1566,6 +1665,8 @@
       el.classList.toggle("sm-dim", dim);
     });
 
+    updateStarLabelVisibility();
+
     const pv = $("#sm-preview");
     if (!pv) return;
     if (!fid) { pv.classList.add("hidden"); return; }
@@ -1598,10 +1699,10 @@
         const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
         const dx = b.x - a.x, dy = b.y - a.y;
         const cx = mx - dy * 0.14, cy = my + dx * 0.14;
-        return `<path class="sm-edge" data-u="${esc(e.u)}" data-v="${esc(e.v)}" data-kind="rel" d="M${a.x.toFixed(1)},${a.y.toFixed(1)} Q${cx.toFixed(1)},${cy.toFixed(1)} ${b.x.toFixed(1)},${b.y.toFixed(1)}" fill="none" stroke="rgba(251,191,36,0.22)" stroke-width="1.1" stroke-dasharray="4 4"/>`;
+        return `<path class="sm-edge" data-u="${esc(e.u)}" data-v="${esc(e.v)}" data-kind="rel" d="M${a.x.toFixed(1)},${a.y.toFixed(1)} Q${cx.toFixed(1)},${cy.toFixed(1)} ${b.x.toFixed(1)},${b.y.toFixed(1)}" fill="none" stroke="rgba(251,191,36,0.2)" stroke-width="1" stroke-dasharray="3 4"/>`;
       }
       const isGold = goldCats.has(e.catId);
-      return `<line class="sm-edge" data-u="${esc(e.u)}" data-v="${esc(e.v)}" data-kind="cat" x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" stroke="${isGold ? "rgba(251,191,36,0.72)" : "rgba(148,163,184,0.3)"}" stroke-width="${isGold ? "1.8" : "1.2"}"/>`;
+      return `<line class="sm-edge" data-u="${esc(e.u)}" data-v="${esc(e.v)}" data-kind="cat" x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" stroke="${isGold ? "rgba(251,191,36,0.72)" : "rgba(148,163,184,0.22)"}" stroke-width="${isGold ? "1.8" : "1"}"/>`;
     }).join("");
 
     const catSvg = catLabels.map(({ c, x, y }) => {
@@ -1610,33 +1711,38 @@
       const col = m.level === 4 ? "#FCD34D" : (humanLeads(s) ? "#7DD3FC" : "#FDA4AF");
       const lbl = `${catName(c)}${m.level > 0 ? ` · Lv.${m.level}` : ""}`;
       return `<g class="sm-cat-label" data-cat-jump="${esc(c.id)}" transform="translate(${x.toFixed(1)},${y.toFixed(1)})">
-        <text text-anchor="middle" fill="${col}" fill-opacity="0.82" font-size="11.5" font-weight="700" letter-spacing="1" style="paint-order:stroke;stroke:#13151A;stroke-width:4px;">${esc(lbl)}</text>
+        <text text-anchor="middle" fill="${col}" fill-opacity="0.76" font-size="11" font-weight="700" letter-spacing="1.2" style="paint-order:stroke;stroke:#13151A;stroke-width:4px;">${esc(lbl)}</text>
       </g>`;
     }).join("");
 
-    const nodeSvg = nodes.map(({ id, it, x, y, pending }) => {
-      const p = itemPeak(it);
+    // 渲染顺序：小星在下、大恒星在上，保证核心枢纽星视觉聚焦不被遮挡
+    const orderedNodes = nodes.slice().sort((a, b) => a.r - b.r);
+    const nodeSvg = orderedNodes.map(({ id, it, x, y, r, tier, pending }) => {
       const hl = isHumanOccupied(it);
       const lit = isConceptLit(it);
       const fill = pending ? (hl ? "#38BDF8" : "#FCD34D") : (hl ? "#38BDF8" : "#F43F5E");
-      const r = Math.min(7.8, 4.6 + Math.sqrt(p.ai + p.hu) * 0.6);
       const m = uMeta(USER.understanding[id]);
       const ringCol = lit ? "#FBBF24" : (m?.key === "todo" ? "#FB923C" : "");
       const nm = itemName(it);
-      const maxLen = ui.lang === "en" ? 14 : 7;
+      const maxLen = ui.lang === "en" ? (tier === "hub" ? 18 : 14) : (tier === "hub" ? 9 : 7);
       const shortName = nm.length > maxLen ? nm.slice(0, maxLen - 1) + "…" : nm;
+      const fontSize = tier === "hub" ? "12.5" : (tier === "mid" ? "10.5" : "9.5");
+      const fontWeight = tier === "hub" ? "700" : "500";
+      const glowR = tier === "hub" ? r + 13 : (tier === "mid" ? r + 7 : r + 4);
+      const glowOp = lit ? "0.28" : (tier === "hub" ? "0.22" : "0.11");
+
       if (pending) {
-        return `<g class="sm-node" data-nid="${esc(id)}" transform="translate(${x.toFixed(1)},${y.toFixed(1)})">
-          <circle class="sm-pending-ring" r="${(r + 8).toFixed(1)}" fill="rgba(251,191,36,0.12)" stroke="#FBBF24" stroke-width="1.3" stroke-dasharray="3.2 2.8"/>
+        return `<g class="sm-node" data-nid="${esc(id)}" data-tier="hub" data-lit="0" transform="translate(${x.toFixed(1)},${y.toFixed(1)})">
+          <circle class="sm-pending-ring" r="${(r + 8).toFixed(1)}" fill="rgba(251,191,36,0.14)" stroke="#FBBF24" stroke-width="1.3" stroke-dasharray="3.2 2.8"/>
           <circle r="${r.toFixed(1)}" fill="${fill}" stroke="#13151A" stroke-width="1.3"/>
-          <text class="sm-text" style="fill:#FDE68A" text-anchor="middle" y="${(r + 13.5).toFixed(1)}">${esc(shortName)}</text>
+          <text class="sm-text" style="fill:#FDE68A;font-size:11px;font-weight:600" text-anchor="middle" y="${(r + 14).toFixed(1)}">${esc(shortName)}</text>
         </g>`;
       }
-      return `<g class="sm-node" data-nid="${esc(id)}" transform="translate(${x.toFixed(1)},${y.toFixed(1)})">
-        <circle r="${(r + (lit ? 8.5 : 6)).toFixed(1)}" fill="${lit ? "#FBBF24" : fill}" fill-opacity="${lit ? "0.24" : "0.14"}"/>
-        ${ringCol ? `<circle r="${(r + 3.4).toFixed(1)}" fill="none" stroke="${ringCol}" stroke-width="${lit ? "1.6" : "1.2"}"/>` : ""}
-        <circle r="${r.toFixed(1)}" fill="${fill}" stroke="#F8FAFC" stroke-width="1.1"/>
-        <text class="sm-text" text-anchor="middle" y="${(r + 12.5).toFixed(1)}">${esc(shortName)}</text>
+      return `<g class="sm-node" data-nid="${esc(id)}" data-tier="${tier}" data-lit="${lit ? "1" : "0"}" transform="translate(${x.toFixed(1)},${y.toFixed(1)})">
+        <circle r="${glowR.toFixed(1)}" fill="${lit ? "#FBBF24" : fill}" fill-opacity="${glowOp}"/>
+        ${ringCol ? `<circle r="${(r + 3.6).toFixed(1)}" fill="none" stroke="${ringCol}" stroke-width="${lit ? "1.8" : "1.2"}"/>` : ""}
+        <circle r="${r.toFixed(1)}" fill="${fill}" stroke="${tier === "hub" ? "#FFFFFF" : "#CBD5E1"}" stroke-width="${tier === "hub" ? "1.5" : "0.9"}"/>
+        <text class="sm-text" style="font-size:${fontSize}px;font-weight:${fontWeight}" text-anchor="middle" y="${(r + (tier === "hub" ? 15.5 : 12)).toFixed(1)}">${esc(shortName)}</text>
       </g>`;
     }).join("");
 
@@ -1751,9 +1857,13 @@
         <p class="text-[11px] text-[#8C867B]">${t("全部概念从 AI 占领起步，写出更高赞的人类比方即可收复", "Every star starts under AI control — write a higher-liked human metaphor to reclaim it")}</p>
       </div>
 
-      <div>
+      <div class="flex items-center gap-2">
         <input id="home-search" type="search" value="${esc(ui.homeQuery)}" placeholder="🔍 ${t("搜索或添加概念（支持中英双语）…", "Search or add a concept (EN / 中文)…")}" autocomplete="off"
-          class="w-full bg-[#FCFBF9] border border-[#D4CFC3] rounded-2xl px-4 py-2.5 focus:outline-none focus:border-[#1C1B18]">
+          class="flex-1 min-w-0 bg-[#FCFBF9] border border-[#D4CFC3] rounded-2xl px-4 py-2.5 focus:outline-none focus:border-[#1C1B18]">
+        <button type="button" data-action="random-concept"
+          class="px-3.5 py-2.5 rounded-2xl bg-[#1C1B18] hover:bg-[#33302B] text-[#F7F6F2] text-xs font-medium shrink-0 transition whitespace-nowrap">
+          🎲 ${t("随便看", "Random")}
+        </button>
       </div>
 
       <div id="home-search-assist">${homeSearchAssist()}</div>
@@ -2143,7 +2253,13 @@
 
       ${understandingRow(it)}
       ${conceptForumBox(it)}
-      ${relatedRow(it)}
+      <div class="pt-1 flex flex-wrap items-center justify-between gap-2">
+        ${relatedRow(it) || `<span></span>`}
+        <button type="button" data-action="random-concept" data-exclude="${esc(it.id)}"
+          class="text-xs px-3 py-1.5 rounded-xl border border-[#D4CFC3] bg-[#FCFBF9] hover:border-[#1C1B18] text-[#292524] font-medium shrink-0 transition whitespace-nowrap">
+          🎲 ${t("下一个随机概念", "Next Random")}
+        </button>
+      </div>
     </section>`;
   }
 
@@ -3240,6 +3356,9 @@ JSON 格式：
       ui.lang = ui.lang === "en" ? "zh" : "en";
       localStorage.setItem(LANG_KEY, ui.lang);
       render();
+    } else if (act === "random-concept") {
+      const picked = pickRandomConcept(el.dataset.exclude || "");
+      if (picked) location.hash = `#/i/${encodeURIComponent(picked.id)}`;
     } else if (act === "toggle-orig") {
       ui.showOrig[id] = !ui.showOrig[id];
       render();
