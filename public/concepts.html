@@ -181,6 +181,7 @@
 
   const SUPABASE_URL = "https://xklqgauvfcjndwezdjnn.supabase.co";
   const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhrbHFnYXV2ZmNqbmR3ZXpkam5uIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4Mjk0NjMsImV4cCI6MjExMTQwNTQ2M30.F2OVnnAYxgOWbtr_QDR0KPBr2MDCW7Is5XPRFABbDsU";
+  const ADMIN_EMAILS = new Set(["14858790@qq.com"]);
 
   const SEED_CATS = Array.isArray(window.SIKE_SEED_CATS) ? window.SIKE_SEED_CATS : [];
   const SEED_ITEMS = Array.isArray(window.SIKE_SEED_ITEMS) ? window.SIKE_SEED_ITEMS : [];
@@ -223,8 +224,11 @@
     rankTab: "reclaim",      // 'reclaim' | 'scholars' | 'metaphors' | 'pioneers'
     cloudStatus: "local",    // 'local' | 'syncing' | 'synced' | 'offline'
     authUser: null,          // Supabase auth user object if logged in
-    authPendingEmail: ""     // Email awaiting 6-digit OTP or magic link
+    authMode: "password",    // 'password' | 'otp'
+    authPendingEmail: "",    // Email awaiting 6-digit OTP or magic link
+    authNotice: ""           // Inline notice in auth modal
   };
+  const isAdminUser = () => Boolean(ui.authUser?.email && ADMIN_EMAILS.has(String(ui.authUser.email).trim().toLowerCase()));
 
   const t = (zh, en) => (ui.lang === "en" ? en : zh);
   const catName = (c) => (!c ? "" : (ui.lang === "en" ? (c.nameEn || c.name) : (c.name || c.nameEn)));
@@ -1253,7 +1257,7 @@
     const q = ui.homeQuery.trim();
     const pList = pendingItems();
     if (!q) {
-      if (USER.admin && pList.length) {
+      if (isAdminUser() && USER.admin && pList.length) {
         return `<div class="flex items-center justify-between gap-2 px-3.5 py-2 rounded-2xl bg-amber-50/90 border border-amber-200 text-xs text-amber-950">
           <span>${t("待整理", "Pending")} <strong>${pList.length}</strong></span>
           <a href="#/me" class="font-semibold underline">${t("去整合 →", "Integrate →")}</a>
@@ -2462,12 +2466,14 @@
   // ------------------------- ④ 人类贡献榜页 (#/rank) -------------------------
   function identityBannerHtml() {
     if (ui.authUser) {
+      const admin = isAdminUser();
       return `<div class="card px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
-        <div class="min-w-0 truncate">
-          <span class="text-emerald-700 font-semibold">☁️ ${t("已登录", "Signed in")}</span>
-          <span class="text-[#57534E] ml-1.5 font-mono">${esc(ui.authUser.email || fmtHandle(USER.handle))}</span>
+        <div class="min-w-0 truncate flex items-center gap-1.5">
+          <span class="text-emerald-700 font-semibold shrink-0">☁️ ${t("已登录", "Signed in")}</span>
+          ${admin ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-indigo-800 font-semibold shrink-0">🛡️ ${t("站长", "Admin")}</span>` : ""}
+          <span class="text-[#57534E] font-mono truncate">${esc(ui.authUser.email || fmtHandle(USER.handle))}</span>
         </div>
-        <button type="button" data-action="open-auth" class="px-2.5 py-1 rounded-lg border border-[#D4CFC3] hover:border-[#1C1B18] text-[#44403C] shrink-0">${t("账号", "Account")}</button>
+        <button type="button" data-action="open-auth" class="px-2.5 py-1 rounded-lg border border-[#D4CFC3] hover:border-[#1C1B18] text-[#44403C] shrink-0">${t("切换账号", "Account")}</button>
       </div>`;
     }
     return `<div class="card px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs bg-[#FCFBF9]">
@@ -2743,6 +2749,7 @@
 
     const pList = pendingItems();
     const logCount = Array.isArray(DB.aiChangelog) ? DB.aiChangelog.length : 0;
+    const admin = isAdminUser();
 
     return `<section class="space-y-4">
       <header class="flex items-center justify-between gap-2">
@@ -2779,13 +2786,13 @@
 
       <div class="space-y-3">${list}</div>
 
-      <details id="me-settings-drawer" class="card px-4 py-3.5 text-sm" ${ui.settingsOpen || (pList.length && USER.admin) ? "open" : ""}>
+      <details id="me-settings-drawer" class="card px-4 py-3.5 text-sm" ${ui.settingsOpen || (admin && pList.length && USER.admin) ? "open" : ""}>
         <summary class="cursor-pointer font-semibold text-xs text-[#44403C] flex items-center justify-between">
-          <span>⚙️ ${t("设置与站长双 AI 管理", "Settings & Admin AI")}</span>
-          <span class="inline-flex items-center gap-1.5">
+          <span>⚙️ ${admin ? t("设置 · 🛡️ 站长双 AI 管理", "Settings · 🛡️ Admin") : t("设置", "Settings")}</span>
+          ${admin ? `<span class="inline-flex items-center gap-1.5">
             ${logCount ? `<span class="text-[11px] px-2 py-0.5 rounded-full bg-[#EFECE6] text-[#44403C] font-mono">${t("台账", "Logs")} ${logCount}</span>` : ""}
             ${pList.length ? `<span class="text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-mono">${t("待整理", "Pending")} ${pList.length}</span>` : ""}
-          </span>
+          </span>` : ""}
         </summary>
         <div class="mt-3.5 space-y-3.5">
           <label class="block">
@@ -2793,7 +2800,7 @@
             <input id="set-handle" value="${esc(USER.handle)}" maxlength="16" class="w-full bg-[#FCFBF9] border border-[#D4CFC3] rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-[#1C1B18]">
           </label>
 
-          ${(() => {
+          ${admin ? (() => {
             const rev = loadReviewerCfg();
             const isReuse = REVIEWER_PRESETS[rev.preset]?.reuseDs;
             const isCustom = rev.preset === "custom";
@@ -2851,7 +2858,7 @@
 
               ${renderAiChangelogBox()}
             </div>`;
-          })()}
+          })() : ""}
 
           <div class="flex justify-end pt-2 border-t border-[#E5E2DA]">
             <button type="button" data-action="reset" class="text-[11px] underline text-[#9A958C] hover:text-[#E11D48]">${t("重置本地缓存", "Reset local cache")}</button>
@@ -2865,31 +2872,47 @@
     return `<section class="text-center py-16 space-y-3"><p class="text-sm text-[#8C867B]">${t("未找到页面", "Page not found")}</p><a href="#/" class="text-xs underline">${t("回首页", "Back home")}</a></section>`;
   }
 
-  // ------------------------- 登录弹窗渲染（支持链接 + 6 位验证码原地登录） -------------------------
+  // ------------------------- 登录弹窗渲染（支持邮箱+密码秒切 + 邮箱验证码 + Google） -------------------------
   function renderAuthDialogBody() {
     const body = $("#auth-dialog-body");
     if (!body) return;
     if (ui.authUser) {
+      const admin = isAdminUser();
       body.innerHTML = `
         <div class="flex items-center justify-between">
           <h2 class="font-ed text-lg font-bold">☁️ ${t("云端账号", "Cloud Account")}</h2>
           <button type="button" data-action="close-auth" class="text-[#8C867B] hover:text-[#1C1B18] text-lg leading-none">&times;</button>
         </div>
-        <p class="text-xs text-[#57534E]">${t("当前已登录：", "Signed in as: ")}<strong class="font-mono">${esc(ui.authUser.email || ui.authUser.id)}</strong></p>
-        <p class="text-xs text-[#6E6A61]">${t("你的红笔批注、学科点亮进度与贡献榜战绩会自动云端同步。", "Your red-pen notes, subject ranks, and leaderboard score sync automatically.")}</p>
-        <button type="button" data-action="auth-signout" class="w-full py-2.5 rounded-xl border border-rose-300 bg-rose-50 text-rose-800 text-xs font-semibold">${t("退出登录", "Sign out")}</button>`;
+        <div class="flex items-center gap-2 text-xs text-[#57534E]">
+          <span class="px-2 py-0.5 rounded-md border font-semibold ${admin ? "bg-indigo-50 border-indigo-200 text-indigo-800" : "bg-[#EFECE6] border-[#D4CFC3] text-[#44403C]"}">
+            ${admin ? t("🛡️ 站长管理员", "🛡️ Admin") : t("👤 普通用户", "👤 Member")}
+          </span>
+          <strong class="font-mono truncate">${esc(ui.authUser.email || ui.authUser.id)}</strong>
+        </div>
+        <p class="text-xs text-[#6E6A61]">${t("你的红笔批注、学科点亮进度与贡献榜战绩会自动云端同步。退出后会清空当前浏览器本地缓存，方便你干净测试其他账号。", "Your notes, ranks, and leaderboard stats sync automatically. Signing out clears local state cleanly for switching accounts.")}</p>
+        <button type="button" data-action="auth-signout" class="w-full py-2.5 rounded-xl border border-rose-300 bg-rose-50 text-rose-800 text-xs font-semibold">${t("退出并切换账号", "Sign out & Switch Account")}</button>`;
     } else {
+      const isPwd = ui.authMode !== "otp";
       body.innerHTML = `
         <div class="flex items-center justify-between">
-          <h2 class="font-ed text-lg font-bold">🔐 ${t("登录认领战绩", "Sign in to Claim & Sync")}</h2>
+          <h2 class="font-ed text-lg font-bold">🔐 ${t("登录 / 注册账号", "Sign in / Sign up")}</h2>
           <button type="button" data-action="close-auth" class="text-[#8C867B] hover:text-[#1C1B18] text-lg leading-none">&times;</button>
         </div>
-        <p class="text-xs text-[#6E6A61] leading-relaxed">${t("支持邮箱免密登录或 Google 一键登录，跨设备同步红笔批注、学科段位与贡献榜排名。", "Email sign-in or Google OAuth. Syncs your red-pen notes, ranks, and leaderboard stats across devices.")}</p>
-        <button type="button" data-action="auth-google" class="w-full py-2.5 px-3 rounded-xl border border-[#D4CFC3] bg-[#FCFBF9] hover:border-[#1C1B18] text-xs font-semibold flex items-center justify-center gap-2 transition">
-          <span>G</span><span>${t("使用 Google 一键登录", "Continue with Google")}</span>
-        </button>
-        <div class="text-center text-[11px] text-[#9A958C]">${t("或使用邮箱登录（链接 / 6位验证码）", "or email (magic link / 6-digit code)")}</div>
-        <form id="auth-email-form" class="space-y-2.5">
+        <div class="grid grid-cols-2 bg-[#EFECE6] border border-[#DFDCD2] rounded-xl p-0.5 text-xs">
+          <button type="button" data-action="auth-mode" data-mode="password" class="py-1.5 rounded-lg font-medium transition ${isPwd ? "bg-[#FCFBF9] text-[#1C1B18] shadow-sm" : "text-[#6E6A61]"}">🔑 ${t("邮箱 + 密码", "Password")}</button>
+          <button type="button" data-action="auth-mode" data-mode="otp" class="py-1.5 rounded-lg font-medium transition ${!isPwd ? "bg-[#FCFBF9] text-[#1C1B18] shadow-sm" : "text-[#6E6A61]"}">✉️ ${t("邮箱验证码", "Email Code")}</button>
+        </div>
+
+        ${isPwd ? `<form id="auth-pwd-form" class="space-y-2.5">
+          <input id="auth-email-input" type="email" required value="${esc(ui.authPendingEmail)}" placeholder="you@example.com"
+            class="w-full bg-[#F7F6F2] border border-[#D4CFC3] rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-[#1C1B18]">
+          <input id="auth-pwd-input" type="password" required minlength="6" placeholder="${t("密码（至少 6 位）", "Password (min 6 chars)")}"
+            class="w-full bg-[#F7F6F2] border border-[#D4CFC3] rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-[#1C1B18]">
+          <div class="grid grid-cols-2 gap-2">
+            <button type="submit" data-pwd-intent="signin" class="py-2.5 rounded-xl bg-[#1C1B18] hover:bg-[#33302B] text-[#F7F6F2] text-xs font-semibold">${t("直接登录", "Sign in")}</button>
+            <button type="submit" data-pwd-intent="signup" class="py-2.5 rounded-xl border border-[#1C1B18] bg-[#FCFBF9] hover:bg-[#EFECE6] text-[#1C1B18] text-xs font-semibold">${t("注册新账号", "Sign up")}</button>
+          </div>
+        </form>` : `<form id="auth-email-form" class="space-y-2.5">
           <input id="auth-email-input" type="email" required value="${esc(ui.authPendingEmail)}" placeholder="you@example.com"
             class="w-full bg-[#F7F6F2] border border-[#D4CFC3] rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-[#1C1B18]">
           <button type="submit" class="w-full py-2.5 rounded-xl bg-[#1C1B18] hover:bg-[#33302B] text-[#F7F6F2] text-xs font-semibold">${ui.authPendingEmail ? t("重新发送登录邮件", "Resend Email") : t("发送登录邮件", "Send Login Email")}</button>
@@ -2901,7 +2924,15 @@
               class="flex-1 min-w-0 bg-[#FCFBF9] border border-[#D4CFC3] rounded-xl px-3 py-2 text-sm font-mono tracking-widest text-center focus:outline-none focus:border-[#1C1B18]">
             <button type="submit" class="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold shrink-0">${t("验证登录", "Verify")}</button>
           </div>
-        </form>` : ""}`;
+        </form>` : ""}`}
+
+        ${ui.authNotice ? `<p class="text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 leading-relaxed">${esc(ui.authNotice)}</p>` : ""}
+
+        <div class="pt-2 border-t border-[#EFECE6]">
+          <button type="button" data-action="auth-google" class="w-full py-2 px-3 rounded-xl border border-[#D4CFC3] bg-[#FCFBF9] hover:border-[#1C1B18] text-xs font-medium flex items-center justify-center gap-2 transition">
+            <span>G</span><span>${t("使用 Google 一键登录", "Continue with Google")}</span>
+          </button>
+        </div>`;
     }
   }
 
@@ -3441,15 +3472,17 @@ JSON 格式：
       else { location.hash = `#/i/${encodeURIComponent(res.item.id)}`; if (!res.existed) toast(`🪐 ${t(`已加入「${itemName(res.item)}」`, `Added "${itemName(res.item)}"`)}`); }
     } else if (act === "focus-star") { sm.focusId = id; applyStarHighlight(); }
     else if (act === "del-pending") {
+      if (!isAdminUser()) return toast(t("仅站长可操作", "Admin only"));
       const it = DB.items.find((x) => x.id === id && isPending(x)); if (!it) return;
       DB.items = DB.items.filter((x) => x.id !== id); saveDB();
       const sb = getSb(); if (sb) sb.from("sike_concepts").delete().eq("id", id).eq("pending", true).catch?.(() => {});
       render();
-    } else if (act === "run-batch-ai") { runBatchAiIntegration(); }
-    else if (act === "run-pool-audit") { runPoolAuditAndCleanup(); }
+    } else if (act === "run-batch-ai") { if (!isAdminUser()) return toast(t("仅站长可操作", "Admin only")); runBatchAiIntegration(); }
+    else if (act === "run-pool-audit") { if (!isAdminUser()) return toast(t("仅站长可操作", "Admin only")); runPoolAuditAndCleanup(); }
     else if (act === "stop-batch-ai") { ui.batchAiStop = true; }
-    else if (act === "undo-ai-log") { ui.settingsOpen = true; ui.changelogOpen = true; undoAiChangelog(id); }
+    else if (act === "undo-ai-log") { if (!isAdminUser()) return toast(t("仅站长可操作", "Admin only")); ui.settingsOpen = true; ui.changelogOpen = true; undoAiChangelog(id); }
     else if (act === "clear-ai-logs") {
+      if (!isAdminUser()) return toast(t("仅站长可操作", "Admin only"));
       if (!confirm(t("确定清空 AI 修改台账吗？", "Clear AI changelog?"))) return;
       DB.aiChangelog = []; saveDB(); ui.settingsOpen = true;
       const sb = getSb(); if (sb) sb.from("sike_ai_changelog").delete().neq("id", "").catch?.(() => {});
@@ -3469,15 +3502,29 @@ JSON 格式：
     else if (act === "me-filter") { ui.meFilter = el.dataset.filter || "all"; render(); }
     else if (act === "rank-tab") { ui.rankTab = el.dataset.tab || "reclaim"; render(); }
     else if (act === "go-me") { ui.meFilter = el.dataset.filter || "all"; location.hash = "#/me"; }
-    else if (act === "open-auth") { openAuthDialog(); }
+    else if (act === "open-auth") { ui.authNotice = ""; openAuthDialog(); }
     else if (act === "close-auth") { $("#auth-dialog")?.close(); }
+    else if (act === "auth-mode") {
+      ui.authMode = el.dataset.mode === "otp" ? "otp" : "password";
+      ui.authNotice = "";
+      renderAuthDialogBody();
+    }
     else if (act === "auth-google") {
       const sb = getSb(); if (!sb) return toast(t("云端服务未就绪", "Cloud client not ready"));
       const { error } = await sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + location.pathname } });
       if (error) toast(error.message);
     } else if (act === "auth-signout") {
       const sb = getSb(); if (sb) await sb.auth.signOut();
-      ui.authUser = null; $("#auth-dialog")?.close(); render(); toast(t("已退出登录", "Signed out"));
+      ui.authUser = null;
+      ui.authPendingEmail = "";
+      ui.authNotice = "";
+      // 退出登录时清空当前浏览器本地个人学习态，方便干净切换另一个测试账号（原账号数据已安全存在云端）
+      USER = defaultUser();
+      try { localStorage.setItem(USER_KEY, JSON.stringify(USER)); } catch {}
+      $("#auth-dialog")?.close();
+      await syncFromCloud();
+      render();
+      toast(t("已退出，可切换其他账号登录", "Signed out — ready to switch account"));
     } else if (act === "reset") {
       if (!confirm(t("确定重置所有本地缓存数据吗？", "Reset local cached data?"))) return;
       localStorage.removeItem(DB_KEY); localStorage.removeItem(USER_KEY);
@@ -3585,6 +3632,40 @@ JSON 格式：
       if (!Array.isArray(found.q.replies)) found.q.replies = [];
       found.q.replies.push({ id: uid("fr"), text, author: fmtHandle(USER.handle), mine: true, createdAt: Date.now() });
       ui.replyOpen = ""; saveDB(); cloudUpsertComment(found.it.id, found.q); render();
+    } else if (f.id === "auth-pwd-form") {
+      e.preventDefault();
+      const email = $("#auth-email-input")?.value.trim();
+      const password = $("#auth-pwd-input")?.value || "";
+      if (!email || password.length < 6) return toast(t("请输入邮箱与至少 6 位密码", "Enter email and 6+ char password"));
+      const sb = getSb(); if (!sb) return toast(t("云端服务未就绪", "Cloud client not ready"));
+      const intent = e.submitter?.dataset?.pwdIntent || "signin";
+      ui.authPendingEmail = email;
+      ui.authNotice = "";
+
+      if (intent === "signup") {
+        const { data, error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname } });
+        if (error) { toast(error.message); return; }
+        if (data?.session?.user) {
+          ui.authUser = data.session.user;
+          $("#auth-dialog")?.close();
+          await pullAndMergePrivateUserState();
+          await syncFromCloud();
+          render();
+          toast(t("✓ 注册并登录成功", "✓ Account created & signed in"));
+        } else {
+          ui.authNotice = t("注册成功！请去邮箱点确认链接后登录（如想测试号免收邮件，可在 Supabase 后台关掉 Confirm email）。", "Signed up! Confirm via email link to sign in.");
+          renderAuthDialogBody();
+        }
+      } else {
+        const { data, error } = await sb.auth.signInWithPassword({ email, password });
+        if (error) { toast(t(`登录失败：${error.message}`, `Sign-in failed: ${error.message}`)); return; }
+        ui.authUser = data?.user || data?.session?.user || null;
+        $("#auth-dialog")?.close();
+        await pullAndMergePrivateUserState();
+        await syncFromCloud();
+        render();
+        toast(isAdminUser() ? t("✓ 已以站长管理员身份登录", "✓ Signed in as Admin") : t("✓ 登录成功", "✓ Signed in"));
+      }
     } else if (f.id === "auth-email-form") {
       e.preventDefault();
       const email = $("#auth-email-input")?.value.trim(); if (!email) return;
